@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ShieldCheck } from '../../design-system/icons';
 import { api, errorMessage } from '../../api';
 import { Page } from '../../app/Page';
 import { Button, PhoneInput } from '../../design-system';

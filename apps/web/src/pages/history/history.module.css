@@ -8,9 +8,10 @@
   margin: 0 0 var(--s-2) var(--s-1);
   padding: 4px 12px;
   border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--c-bg) 80%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: color-mix(in srgb, var(--c-surface) 86%, transparent);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: inset 0 1px 0.5px var(--glass-inner-top), inset 0 0 0 0.5px var(--glass-edge-3), 0 4px 12px rgba(0, 0, 0, 0.08);
   font-size: var(--fs-sm);
   font-weight: var(--fw-bold);
   color: var(--c-text-2);

@@ -1,0 +1,120 @@
+/**
+ * Jeu d'icônes ViraChap — Phosphor (https://phosphoricons.com), importé localement.
+ * Point d'entrée unique : chaque icône a un poids par défaut cohérent ; la taille suit le CSS
+ * (1em par défaut). Navigation / actions rapides en "duotone", icônes en ligne en "bold".
+ */
+import { forwardRef, type ComponentType } from 'react';
+import type { IconProps, IconWeight } from '@phosphor-icons/react';
+// Imports unitaires : seul le code des icônes utilisées est embarqué.
+import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise';
+import { ArrowDownLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowDownLeft';
+import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight';
+import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/csr/ArrowSquareOut';
+import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/csr/ArrowUpRight';
+import { ArrowsClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowsClockwise';
+import { ArrowsDownUpIcon } from '@phosphor-icons/react/dist/csr/ArrowsDownUp';
+import { BackspaceIcon } from '@phosphor-icons/react/dist/csr/Backspace';
+import { BellIcon } from '@phosphor-icons/react/dist/csr/Bell';
+import { CameraIcon } from '@phosphor-icons/react/dist/csr/Camera';
+import { CameraSlashIcon } from '@phosphor-icons/react/dist/csr/CameraSlash';
+import { CaretLeftIcon } from '@phosphor-icons/react/dist/csr/CaretLeft';
+import { CaretRightIcon } from '@phosphor-icons/react/dist/csr/CaretRight';
+import { CheckCircleIcon } from '@phosphor-icons/react/dist/csr/CheckCircle';
+import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check';
+import { ClockCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ClockCounterClockwise';
+import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy';
+import { ExportIcon } from '@phosphor-icons/react/dist/csr/Export';
+import { EyeIcon } from '@phosphor-icons/react/dist/csr/Eye';
+import { EyeSlashIcon } from '@phosphor-icons/react/dist/csr/EyeSlash';
+import { HouseIcon } from '@phosphor-icons/react/dist/csr/House';
+import { InfoIcon } from '@phosphor-icons/react/dist/csr/Info';
+import { KeyIcon } from '@phosphor-icons/react/dist/csr/Key';
+import { KeyboardIcon } from '@phosphor-icons/react/dist/csr/Keyboard';
+import { LightningIcon } from '@phosphor-icons/react/dist/csr/Lightning';
+import { LockIcon } from '@phosphor-icons/react/dist/csr/Lock';
+import { MonitorIcon } from '@phosphor-icons/react/dist/csr/Monitor';
+import { MoonIcon } from '@phosphor-icons/react/dist/csr/Moon';
+import { PaletteIcon } from '@phosphor-icons/react/dist/csr/Palette';
+import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneTilt';
+import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
+import { QrCodeIcon } from '@phosphor-icons/react/dist/csr/QrCode';
+import { ScanIcon } from '@phosphor-icons/react/dist/csr/Scan';
+import { ShieldCheckIcon } from '@phosphor-icons/react/dist/csr/ShieldCheck';
+import { ShieldWarningIcon } from '@phosphor-icons/react/dist/csr/ShieldWarning';
+import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut';
+import { StorefrontIcon } from '@phosphor-icons/react/dist/csr/Storefront';
+import { SunIcon } from '@phosphor-icons/react/dist/csr/Sun';
+import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash';
+import { TrayIcon } from '@phosphor-icons/react/dist/csr/Tray';
+import { UserCircleIcon } from '@phosphor-icons/react/dist/csr/UserCircle';
+import { WalletIcon } from '@phosphor-icons/react/dist/csr/Wallet';
+import { WarningCircleIcon } from '@phosphor-icons/react/dist/csr/WarningCircle';
+import { WarningIcon } from '@phosphor-icons/react/dist/csr/Warning';
+import { XIcon } from '@phosphor-icons/react/dist/csr/X';
+
+export type { IconProps, IconWeight };
+export type AppIcon = ComponentType<IconProps>;
+
+function withWeight(Icon: ComponentType<IconProps>, weight: IconWeight, name: string): AppIcon {
+  const C = forwardRef<SVGSVGElement, IconProps>((props, ref) => <Icon ref={ref} weight={weight} aria-hidden {...props} />);
+  C.displayName = name;
+  return C as AppIcon;
+}
+
+// Navigation & actions rapides (duotone : profondeur douce)
+export const House = withWeight(HouseIcon, 'duotone', 'House');
+export const History = withWeight(ClockCounterClockwiseIcon, 'duotone', 'History');
+export const Send = withWeight(PaperPlaneTiltIcon, 'duotone', 'Send');
+export const ScanLine = withWeight(ScanIcon, 'duotone', 'ScanLine');
+export const UserRound = withWeight(UserCircleIcon, 'duotone', 'UserRound');
+export const QrCode = withWeight(QrCodeIcon, 'duotone', 'QrCode');
+export const Bell = withWeight(BellIcon, 'duotone', 'Bell');
+export const Store = withWeight(StorefrontIcon, 'duotone', 'Store');
+export const Wallet = withWeight(WalletIcon, 'duotone', 'Wallet');
+export const Zap = withWeight(LightningIcon, 'fill', 'Zap');
+export const Inbox = withWeight(TrayIcon, 'duotone', 'Inbox');
+export const KeyRound = withWeight(KeyIcon, 'duotone', 'KeyRound');
+export const Palette = withWeight(PaletteIcon, 'duotone', 'Palette');
+export const LogOut = withWeight(SignOutIcon, 'bold', 'LogOut');
+export const Sun = withWeight(SunIcon, 'duotone', 'Sun');
+export const Moon = withWeight(MoonIcon, 'duotone', 'Moon');
+export const Monitor = withWeight(MonitorIcon, 'duotone', 'Monitor');
+export const Camera = withWeight(CameraIcon, 'duotone', 'Camera');
+export const CameraOff = withWeight(CameraSlashIcon, 'duotone', 'CameraOff');
+export const Keyboard = withWeight(KeyboardIcon, 'duotone', 'Keyboard');
+export const Lock = withWeight(LockIcon, 'duotone', 'Lock');
+export const ShieldCheck = withWeight(ShieldCheckIcon, 'duotone', 'ShieldCheck');
+export const ShieldAlert = withWeight(ShieldWarningIcon, 'duotone', 'ShieldAlert');
+export const Trash2 = withWeight(TrashIcon, 'duotone', 'Trash2');
+
+// Icônes en ligne (bold : lisibles en petit)
+export const ArrowRight = withWeight(ArrowRightIcon, 'bold', 'ArrowRight');
+export const ArrowUpRight = withWeight(ArrowUpRightIcon, 'bold', 'ArrowUpRight');
+export const ArrowDownLeft = withWeight(ArrowDownLeftIcon, 'bold', 'ArrowDownLeft');
+export const ArrowDownUp = withWeight(ArrowsDownUpIcon, 'bold', 'ArrowDownUp');
+export const ChevronLeft = withWeight(CaretLeftIcon, 'bold', 'ChevronLeft');
+export const ChevronRight = withWeight(CaretRightIcon, 'bold', 'ChevronRight');
+export const Check = withWeight(CheckIcon, 'bold', 'Check');
+export const X = withWeight(XIcon, 'bold', 'X');
+export const Plus = withWeight(PlusIcon, 'bold', 'Plus');
+export const Copy = withWeight(CopyIcon, 'bold', 'Copy');
+export const ExternalLink = withWeight(ArrowSquareOutIcon, 'bold', 'ExternalLink');
+export const Share2 = withWeight(ExportIcon, 'bold', 'Share2');
+export const RotateCcw = withWeight(ArrowCounterClockwiseIcon, 'bold', 'RotateCcw');
+export const RefreshCw = withWeight(ArrowsClockwiseIcon, 'bold', 'RefreshCw');
+export const Delete = withWeight(BackspaceIcon, 'duotone', 'Delete');
+export const Eye = withWeight(EyeIcon, 'duotone', 'Eye');
+export const EyeOff = withWeight(EyeSlashIcon, 'duotone', 'EyeOff');
+export const Info = withWeight(InfoIcon, 'fill', 'Info');
+export const CircleCheck = withWeight(CheckCircleIcon, 'fill', 'CircleCheck');
+export const CircleAlert = withWeight(WarningCircleIcon, 'fill', 'CircleAlert');
+export const TriangleAlert = withWeight(WarningIcon, 'duotone', 'TriangleAlert');
+
+/** Variante pleine (onglet actif, etc.). */
+export const FILLED: Partial<Record<string, AppIcon>> = {
+  home: withWeight(HouseIcon, 'fill', 'HouseFill'),
+  history: withWeight(ClockCounterClockwiseIcon, 'bold', 'HistoryBold'),
+  send: withWeight(PaperPlaneTiltIcon, 'fill', 'SendFill'),
+  pay: withWeight(ScanIcon, 'bold', 'ScanBold'),
+  profile: withWeight(UserCircleIcon, 'fill', 'UserFill'),
+};

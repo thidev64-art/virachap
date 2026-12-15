@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Delete } from 'lucide-react';
+import { Delete } from '../icons';
 import { cx } from '../../lib/cx';
 import { haptic } from '../../lib/haptics';
 import { DIGIT_KEYS, keyFromKeyboard, type KeypadKey } from '../../lib/keypad';

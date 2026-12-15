@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowUpRight, Bell, Inbox, Plus, QrCode as QrIcon, Send } from 'lucide-react';
+import { ArrowUpRight, Bell, Inbox, Plus, QrCode as QrIcon, Send } from '../../design-system/icons';
 import type { Transfer, Wallet } from '../../api';
 import { Page } from '../../app/Page';
 import { TABS } from '../../app/AppShell';

@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Copy, Share2 } from 'lucide-react';
+import { Copy, Share2 } from '../../design-system/icons';
 import { Page } from '../../app/Page';
-import { Button, EmptyState, IconButton, ListGroup, ListItem, NetworkBadge, QrCode, SegmentedControl, useToast } from '../../design-system';
+import { Button, EmptyState, IconButton, ListGroup, ListItem, NetworkBadge, QrCode, SegmentedControl, useToast, NetworkLogo } from '../../design-system';
 import { formatPhone } from '../../lib/format';
 import { NETWORK_META } from '../../lib/network';
 import { useAuth } from '../../state/auth';
@@ -73,7 +73,7 @@ export function Receive() {
         {wallets.map((x) => (
           <ListItem
             key={x.id}
-            leading={<NetworkBadge network={x.network} size="sm" />}
+            leading={<NetworkLogo network={x.network} size={40} />}
             title={x.label}
             subtitle={formatPhone(x.msisdn)}
             trailing={<IconButton size="sm" variant="ghost" label={`Copier ${formatPhone(x.msisdn)}`} icon={<Copy />} onClick={() => copy(x.msisdn)} />}

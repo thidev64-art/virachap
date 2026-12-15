@@ -3,6 +3,7 @@ export * from './components/IconButton';
 export * from './components/Card';
 export * from './components/Avatar';
 export * from './components/Badge';
+export * from './components/NetworkLogo';
 export * from './components/ListItem';
 export * from './components/TransactionRow';
 export * from './components/AmountDisplay';

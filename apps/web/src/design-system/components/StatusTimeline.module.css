@@ -26,7 +26,7 @@
   color: var(--c-text-3);
   transition: background-color var(--dur-3), color var(--dur-3), transform var(--dur-3) var(--ease-spring);
 }
-.marker svg { width: 15px; height: 15px; stroke-width: 3; }
+.marker svg { width: 15px; height: 15px; }
 .done .marker { background: var(--c-primary); color: var(--c-on-primary); animation: pop var(--dur-4) var(--ease-spring); }
 .active .marker { background: var(--c-accent); color: var(--c-on-accent); }
 .error .marker { background: var(--c-danger); color: #fff; animation: pop var(--dur-4) var(--ease-spring); }

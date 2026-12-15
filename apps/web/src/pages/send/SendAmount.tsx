@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
-import { ArrowRight, ChevronRight, Lock } from 'lucide-react';
+import { ArrowRight, ChevronRight, Lock } from '../../design-system/icons';
 import { api, ApiError, errorMessage, type Quote } from '../../api';
 import { Page } from '../../app/Page';
-import { AmountDisplay, Avatar, Button, NetworkBadge, NumericKeypad, PinPad, Sheet, Skeleton } from '../../design-system';
+import { AmountDisplay, Avatar, Button, NetworkBadge, NetworkLogo, NumericKeypad, PinPad, Sheet, Skeleton } from '../../design-system';
 import { cx } from '../../lib/cx';
 import { formatAmount, formatNumber, formatPhone, maskPhone } from '../../lib/format';
 import { haptic } from '../../lib/haptics';
@@ -156,9 +156,7 @@ export function SendAmount() {
       </div>
 
       <button type="button" className={s.source} onClick={() => setPicker(true)} disabled={!source && options.length === 0}>
-        <span className={cx(s.sourceDot, from === 'TMONEY' ? s.tm : s.fl)} aria-hidden>
-          {NETWORK_META[from].label.slice(0, 1)}
-        </span>
+        <NetworkLogo network={from} size={36} />
         <span className={s.sourceText}>
           <span className={s.sourceLabel}>Depuis {NETWORK_META[from].label}</span>
           <span className={s.sourceNum}>{source ? `${maskPhone(source.msisdn)} · ${source.label}` : 'Aucun numéro lié'}</span>
@@ -190,7 +188,7 @@ export function SendAmount() {
             </div>
             <dl className={s.recap}>
               <div><dt>Bénéficiaire</dt><dd>{name ? `${name} · ` : ''}{formatPhone(recipient)}</dd></div>
-              <div><dt>Depuis</dt><dd>{NETWORK_META[from].label} {maskPhone(source.msisdn)}</dd></div>
+              <div><dt>Depuis</dt><dd className={s.ddLogo}><NetworkLogo network={from} size={18} /> {NETWORK_META[from].label} {maskPhone(source.msisdn)}</dd></div>
               <div><dt>Montant</dt><dd>{formatAmount(quote.amount)}</dd></div>
               <div><dt>Frais</dt><dd>{formatAmount(quote.fee)}</dd></div>
               <div className={s.recapTotal}><dt>Total débité</dt><dd>{formatAmount(quote.total)}</dd></div>

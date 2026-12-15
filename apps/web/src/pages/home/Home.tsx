@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ArrowUpRight, Bell, QrCode, ScanLine, Zap } from 'lucide-react';
+import { ArrowUpRight, Bell, QrCode, ScanLine, Zap } from '../../design-system/icons';
 import { api, type Transfer } from '../../api';
 import {
   Avatar,
   Button,
   EmptyState,
   ListGroup,
+  NetworkLogo,
   SectionHeader,
   Sheet,
   Skeleton,
@@ -14,7 +15,7 @@ import {
   TransactionRow,
   WalletPocket,
 } from '../../design-system';
-import { formatMonth, formatNumber, formatPhone } from '../../lib/format';
+import { formatNumber, formatPhone } from '../../lib/format';
 import { useAsync } from '../../lib/hooks';
 import { NETWORK_META, toLocalDigits } from '../../lib/network';
 import { useAuth, useMyNumbers } from '../../state/auth';
@@ -70,7 +71,7 @@ export function Home() {
         wallets={me?.wallets ?? []}
         loading={!me}
         total={month.total}
-        totalLabel={`Transféré en ${formatMonth(new Date()).split(' ')[0].toLowerCase()}`}
+        totalLabel="Total envoyé ce mois"
         hidden={hidden}
         onToggleHidden={() => setHidden(!hidden)}
         onWalletClick={(w) => {
@@ -82,7 +83,7 @@ export function Home() {
         footer={
           (['TMONEY', 'FLOOZ'] as const).map((n) => (
             <span key={n} className={s.split}>
-              <i className={n === 'TMONEY' ? s.tm : s.fl} />
+              <NetworkLogo network={n} size={16} />
               {NETWORK_META[n].label} {hidden ? '•••' : formatNumber(month.by[n])}
             </span>
           ))

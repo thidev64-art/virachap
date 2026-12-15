@@ -1,0 +1,21 @@
+.logo {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #fff;
+  /* reflet discret : la pastille paraît légèrement bombée */
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12);
+}
+/* Le cercle du SVG occupe 44/54 du cadre : on recadre pour remplir la pastille. */
+.logo img { display: block; width: 100%; height: 100%; transform: scale(1.23); user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.logo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 45%);
+  pointer-events: none;
+}
+.ring { box-shadow: 0 0 0 2px var(--c-surface), 0 1px 4px rgba(0, 0, 0, 0.18); }

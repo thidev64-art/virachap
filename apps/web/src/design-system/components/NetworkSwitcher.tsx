@@ -1,9 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { ArrowDownUp } from 'lucide-react';
+import { ArrowDownUp } from '../icons';
 import { cx } from '../../lib/cx';
 import { haptic } from '../../lib/haptics';
 import { NETWORK_META, otherNetwork, type Network } from '../../lib/network';
-import { NetworkBadge } from './Badge';
+import { NetworkLogo } from './NetworkLogo';
 import s from './NetworkSwitcher.module.css';
 
 export interface NetworkSwitcherProps {
@@ -45,7 +45,7 @@ export function NetworkSwitcher({ from, onSwap, fromDetail, toDetail, className 
     <div className={cx(s.card, net === 'TMONEY' ? s.tmoney : s.flooz, s[role])}>
       <div className={s.cardHead}>
         <span className={s.role}>{role === 'from' ? 'De' : 'Vers'}</span>
-        <NetworkBadge network={net} variant="outline" size="sm" />
+        <NetworkLogo network={net} size={34} className={s.logo} />
       </div>
       <div className={s.cardBody}>
         <span className={s.name}>{NETWORK_META[net].label}</span>

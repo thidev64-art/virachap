@@ -1,7 +1,7 @@
-import { Check, Plus } from 'lucide-react';
+import { Check, Plus } from '../../design-system/icons';
 import { useNavigate } from 'react-router';
 import type { Wallet } from '../../api';
-import { ListGroup, ListItem, NetworkBadge, Sheet } from '../../design-system';
+import { ListGroup, ListItem, NetworkLogo, Sheet } from '../../design-system';
 import { formatPhone } from '../../lib/format';
 import { NETWORK_META, type Network } from '../../lib/network';
 
@@ -20,7 +20,7 @@ export function SourcePicker({ open, onClose, network, options, value, onPick }:
         {options.map((w) => (
           <ListItem
             key={w.id}
-            leading={<NetworkBadge network={w.network} size="sm" />}
+            leading={<NetworkLogo network={w.network} size={40} />}
             title={w.label}
             subtitle={formatPhone(w.msisdn)}
             trailing={w.msisdn === value ? <Check aria-label="Sélectionné" /> : undefined}

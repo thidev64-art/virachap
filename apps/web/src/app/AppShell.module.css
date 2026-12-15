@@ -4,7 +4,12 @@
   max-width: var(--app-max);
   min-height: 100dvh;
   margin: 0 auto;
-  background: var(--c-bg);
+  background:
+    radial-gradient(70% 38% at 105% -4%, var(--amb-1), transparent 70%),
+    radial-gradient(60% 34% at -10% 46%, var(--amb-2), transparent 70%),
+    radial-gradient(70% 36% at 110% 104%, var(--amb-3), transparent 70%),
+    var(--c-bg);
+  background-attachment: fixed;
 }
 @media (min-width: 600px) {
   .app { box-shadow: 0 0 0 1px var(--c-border), 0 30px 80px rgba(14, 15, 12, 0.12); }

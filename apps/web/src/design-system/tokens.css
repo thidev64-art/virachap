@@ -14,13 +14,14 @@
   --vc-lime-400: #d4ff3a;
   --vc-lime-500: #c2f01f;
   --vc-lime-700: #5b7300;
-  --vc-amber-300: #ffd75e;
-  --vc-amber-400: #ffc21a;
-  --vc-amber-600: #e89a00;
-  --vc-amber-900: #3b2a00;
-  --vc-blue-400: #4d7dff;
-  --vc-blue-500: #1e5bff;
-  --vc-blue-700: #0b3fd1;
+  --vc-amber-300: #ffe066;
+  --vc-amber-400: #ffd100; /* jaune Yas */
+  --vc-amber-600: #e0a800;
+  --vc-amber-900: #123274; /* bleu nuit Yas */
+  --vc-blue-400: #2f86d6;
+  --vc-blue-500: #005ca8; /* bleu Moov */
+  --vc-blue-700: #003f78;
+  --vc-moov-orange: #e96607;
   --vc-green-500: #18a058;
   --vc-red-500: #e5484d;
   --vc-orange-500: #f08c00;
@@ -56,14 +57,14 @@
   --c-tmoney-2: var(--vc-amber-300);
   --c-tmoney-deep: var(--vc-amber-600);
   --c-on-tmoney: var(--vc-amber-900);
-  --c-tmoney-soft: rgba(255, 194, 26, 0.18);
-  --c-tmoney-text: #9a6500;
+  --c-tmoney-soft: rgba(255, 209, 0, 0.2);
+  --c-tmoney-text: #7a5a00;
   --c-flooz: var(--vc-blue-500);
   --c-flooz-2: var(--vc-blue-400);
   --c-flooz-deep: var(--vc-blue-700);
   --c-on-flooz: var(--vc-white);
-  --c-flooz-soft: rgba(30, 91, 255, 0.12);
-  --c-flooz-text: #1446d6;
+  --c-flooz-soft: rgba(0, 92, 168, 0.12);
+  --c-flooz-text: #005ca8;
 
   /* Pochette */
   --c-pocket: var(--vc-ink-900);
@@ -71,12 +72,24 @@
   --c-on-pocket: var(--vc-white);
 
   /* Verre liquide */
-  --glass-tint: rgba(255, 255, 255, 0.52);
+  /* Ambiance de fond (jamais plate : le verre a de la matière à réfracter) */
+  --amb-1: rgba(255, 209, 0, 0.16);
+  --amb-2: rgba(0, 92, 168, 0.1);
+  --amb-3: rgba(212, 255, 58, 0.2);
+  --glass-tint: rgba(255, 255, 255, 0.18);
   --glass-tint-strong: rgba(255, 255, 255, 0.9);
-  --glass-edge: rgba(255, 255, 255, 0.85);
-  --glass-edge-2: rgba(255, 255, 255, 0.15);
-  --glass-shadow: 0 10px 30px rgba(14, 15, 12, 0.14), 0 2px 6px rgba(14, 15, 12, 0.08);
-  --glass-lens: rgba(14, 15, 12, 0.07);
+  --glass-boost: saturate(200%) brightness(1.03);
+  --glass-edge: rgba(255, 255, 255, 0.95);
+  --glass-edge-2: rgba(255, 255, 255, 0.08);
+  --glass-edge-3: rgba(255, 255, 255, 0.55);
+  --glass-inner-top: rgba(255, 255, 255, 0.8);
+  --glass-inner-bottom: rgba(14, 15, 12, 0.1);
+  --glass-shadow: 0 14px 34px rgba(14, 15, 12, 0.18), 0 3px 8px rgba(14, 15, 12, 0.08);
+  --glass-lens: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.16)), rgba(118, 118, 128, 0.12);
+  --glass-floor: rgba(14, 15, 12, 0.035);
+  --glass-lens-rim: rgba(255, 255, 255, 0.95);
+  --glass-ink: var(--vc-ink-900);
+  --glass-ink-2: rgba(14, 15, 12, 0.62);
 
   /* Espacements (base 4) */
   --s-0: 0;
@@ -165,16 +178,28 @@
   --c-focus: var(--vc-lime-400);
   --c-overlay: rgba(0, 0, 0, 0.6);
   --c-success: #3ddc84;
-  --c-tmoney-text: var(--vc-amber-300);
-  --c-flooz-text: #8aa9ff;
+  --c-tmoney-text: #ffe066;
+  --c-flooz-text: #7fb6ea;
   --c-pocket: #1c1d19;
   --c-pocket-2: #2d2e28;
-  --glass-tint: rgba(30, 31, 27, 0.5);
+  --glass-tint: rgba(255, 255, 255, 0.12);
+  --amb-1: rgba(255, 209, 0, 0.08);
+  --amb-2: rgba(0, 92, 168, 0.16);
+  --amb-3: rgba(212, 255, 58, 0.08);
   --glass-tint-strong: rgba(30, 31, 27, 0.94);
-  --glass-edge: rgba(255, 255, 255, 0.28);
-  --glass-edge-2: rgba(255, 255, 255, 0.04);
-  --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
-  --glass-lens: rgba(212, 255, 58, 0.14);
+  --glass-boost: saturate(180%) brightness(0.92);
+  --glass-edge: rgba(255, 255, 255, 0.5);
+  --glass-edge-2: rgba(255, 255, 255, 0.03);
+  --glass-edge-3: rgba(255, 255, 255, 0.22);
+  --glass-inner-top: rgba(255, 255, 255, 0.32);
+  --glass-inner-bottom: rgba(0, 0, 0, 0.35);
+  --glass-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), 0 3px 8px rgba(0, 0, 0, 0.3);
+  --glass-lens: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08));
+  --glass-lens-rim: rgba(255, 255, 255, 0.45);
+  --glass-lens-glint: 0.35;
+  --glass-floor: rgba(0, 0, 0, 0.12);
+  --glass-ink: #f3f4ee;
+  --glass-ink-2: rgba(243, 244, 238, 0.66);
   --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
   --sh-2: 0 6px 18px rgba(0, 0, 0, 0.35);
   --sh-3: 0 18px 40px rgba(0, 0, 0, 0.55);
@@ -200,16 +225,28 @@
     --c-focus: var(--vc-lime-400);
     --c-overlay: rgba(0, 0, 0, 0.6);
     --c-success: #3ddc84;
-    --c-tmoney-text: var(--vc-amber-300);
-    --c-flooz-text: #8aa9ff;
+    --c-tmoney-text: #ffe066;
+    --c-flooz-text: #7fb6ea;
     --c-pocket: #1c1d19;
     --c-pocket-2: #2d2e28;
-    --glass-tint: rgba(30, 31, 27, 0.5);
+    --glass-tint: rgba(255, 255, 255, 0.12);
+  --amb-1: rgba(255, 209, 0, 0.08);
+  --amb-2: rgba(0, 92, 168, 0.16);
+  --amb-3: rgba(212, 255, 58, 0.08);
     --glass-tint-strong: rgba(30, 31, 27, 0.94);
-    --glass-edge: rgba(255, 255, 255, 0.28);
-    --glass-edge-2: rgba(255, 255, 255, 0.04);
-    --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
-    --glass-lens: rgba(212, 255, 58, 0.14);
+    --glass-boost: saturate(180%) brightness(0.92);
+    --glass-edge: rgba(255, 255, 255, 0.5);
+    --glass-edge-2: rgba(255, 255, 255, 0.03);
+    --glass-edge-3: rgba(255, 255, 255, 0.22);
+    --glass-inner-top: rgba(255, 255, 255, 0.32);
+    --glass-inner-bottom: rgba(0, 0, 0, 0.35);
+    --glass-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), 0 3px 8px rgba(0, 0, 0, 0.3);
+    --glass-lens: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08));
+    --glass-lens-rim: rgba(255, 255, 255, 0.45);
+  --glass-lens-glint: 0.35;
+  --glass-floor: rgba(0, 0, 0, 0.12);
+    --glass-ink: #f3f4ee;
+    --glass-ink-2: rgba(243, 244, 238, 0.66);
     --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
     --sh-2: 0 6px 18px rgba(0, 0, 0, 0.35);
     --sh-3: 0 18px 40px rgba(0, 0, 0, 0.55);

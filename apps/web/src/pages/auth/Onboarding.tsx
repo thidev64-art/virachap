@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight } from '../../design-system/icons';
 import { Button, NetworkBadge } from '../../design-system';
 import { ONBOARDING_KEY } from '../../app/guards';
 import { cx } from '../../lib/cx';

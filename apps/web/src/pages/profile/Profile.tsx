@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useAsync } from '../../lib/hooks';
 import { LIMITS } from '../../lib/transfer';
 import { useNavigate } from 'react-router';
-import { KeyRound, LogOut, Monitor, Moon, Palette, Plus, Store, Sun, Trash2 } from 'lucide-react';
+import { KeyRound, LogOut, Monitor, Moon, Palette, Plus, Store, Sun, Trash2 } from '../../design-system/icons';
 import { api, errorMessage, USE_MOCK, type Wallet } from '../../api';
 import { Page } from '../../app/Page';
 import {
@@ -13,7 +13,7 @@ import {
   Input,
   ListGroup,
   ListItem,
-  NetworkBadge,
+  NetworkLogo,
   PhoneInput,
   SectionHeader,
   SegmentedControl,
@@ -116,7 +116,7 @@ export function Profile() {
         {(me?.wallets ?? []).map((w) => (
           <ListItem
             key={w.id}
-            leading={<NetworkBadge network={w.network} size="sm" />}
+            leading={<NetworkLogo network={w.network} size={40} />}
             title={w.label}
             subtitle={`${formatPhone(w.msisdn)} · ${NETWORK_META[w.network].brand}`}
             trailing={<IconButton size="sm" variant="ghost" label={`Retirer ${w.label}`} icon={<Trash2 />} onClick={() => setRemoving(w)} />}

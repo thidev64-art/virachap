@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { History as HistoryIcon } from 'lucide-react';
+import { History as HistoryIcon } from '../../design-system/icons';
 import { useMyNumbers } from '../../state/auth';
 import { directionOf } from '../../lib/transfer';
 import { api, errorMessage, type Transfer } from '../../api';

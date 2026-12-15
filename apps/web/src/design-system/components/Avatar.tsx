@@ -1,6 +1,7 @@
 import { cx } from '../../lib/cx';
 import { initials } from '../../lib/format';
 import type { Network } from '../../lib/network';
+import { NetworkLogo } from './NetworkLogo';
 import s from './Avatar.module.css';
 
 const HUES = [
@@ -37,7 +38,7 @@ export function Avatar({ name, size = 44, network, className, ring }: AvatarProp
       aria-hidden
     >
       {initials(name)}
-      {network && <span className={cx(s.dot, network === 'TMONEY' ? s.tmoney : s.flooz)} style={{ width: size * 0.34, height: size * 0.34 }} />}
+      {network && <NetworkLogo network={network} size={Math.max(16, Math.round(size * 0.4))} ring className={s.dot} />}
     </span>
   );
 }

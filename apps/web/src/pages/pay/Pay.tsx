@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Camera, CameraOff, Keyboard, Store } from 'lucide-react';
+import { Camera, CameraOff, Keyboard, Store } from '../../design-system/icons';
 import { api, ApiError, errorMessage } from '../../api';
 import { LIMITS } from '../../lib/transfer';
 import { Page } from '../../app/Page';

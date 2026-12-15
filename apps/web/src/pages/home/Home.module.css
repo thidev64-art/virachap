@@ -7,10 +7,7 @@
 .bell { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--c-surface); box-shadow: var(--sh-1), inset 0 0 0 1px var(--c-border); }
 .bell svg { width: 22px; height: 22px; }
 .bellDot { position: absolute; top: 12px; right: 13px; width: 9px; height: 9px; border-radius: 50%; background: var(--c-danger); box-shadow: 0 0 0 2px var(--c-surface); }
-.split { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: var(--r-pill); background: rgba(255, 255, 255, 0.1); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: rgba(255, 255, 255, 0.85); font-variant-numeric: tabular-nums; }
-.split i { width: 8px; height: 8px; border-radius: 50%; }
-.tm { background: var(--c-tmoney); }
-.fl { background: var(--c-flooz-2); }
+.split { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 5px; border-radius: var(--r-pill); background: rgba(30, 12, 2, 0.28); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 220, 180, 0.12); font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: rgba(255, 236, 214, 0.9); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .actions { display: grid; grid-template-columns: 1fr 1fr auto; gap: var(--s-2); margin-top: var(--s-5); }
 .actions > button { padding: 0 var(--s-4); }
 .iconOnly { width: 60px; padding: 0 !important; }

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft } from '../design-system/icons';
 import { IconButton } from '../design-system';
 import { cx } from '../lib/cx';
 import s from './Page.module.css';

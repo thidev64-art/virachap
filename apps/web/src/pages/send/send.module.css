@@ -81,3 +81,4 @@
 .confirmCard p > span { font-size: var(--fs-sm); color: rgba(255, 255, 255, 0.7); }
 .review { display: flex; gap: var(--s-2); align-items: flex-start; padding: var(--s-3) var(--s-4); border-radius: var(--r-md); background: var(--c-warning-soft); font-size: var(--fs-sm); text-align: left; }
 .review svg { flex: none; width: 18px; height: 18px; color: var(--c-warning); }
+.ddLogo { display: inline-flex; align-items: center; gap: 6px; }

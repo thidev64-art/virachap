@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Copy, ExternalLink, Share2, ShieldAlert } from 'lucide-react';
+import { Copy, ExternalLink, Share2, ShieldAlert } from '../../design-system/icons';
 import { api, isTerminal, type Transfer } from '../../api';
 import { AmountDisplay, Badge, Button, NetworkBadge, StatusTimeline, useToast } from '../../design-system';
 import { formatAmount, formatDateTime, formatPhone } from '../../lib/format';

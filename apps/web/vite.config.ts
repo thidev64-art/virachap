@@ -13,6 +13,10 @@ export default defineConfig(({ mode }) => {
       proxy: { '/v1': { target, changeOrigin: false } },
     },
     preview: { proxy: { '/v1': { target, changeOrigin: false } } },
-    build: { target: 'es2022', sourcemap: true },
+    build: {
+      target: 'es2022',
+      sourcemap: true,
+      rollupOptions: { output: { manualChunks: { react: ['react', 'react-dom', 'react-dom/client', 'react-router'], icons: ['@phosphor-icons/react'] } } },
+    },
   };
 });

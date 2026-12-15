@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ArrowRight, TriangleAlert, Wallet as WalletIcon } from 'lucide-react';
+import { ArrowRight, TriangleAlert } from '../../design-system/icons';
 import { api } from '../../api';
 import { Page } from '../../app/Page';
 import {
@@ -9,6 +9,7 @@ import {
   ListGroup,
   ListItem,
   NetworkBadge,
+  NetworkLogo,
   NetworkSwitcher,
   PhoneInput,
   SectionHeader,
@@ -117,12 +118,8 @@ export function SendRecipient() {
             {ownTargets.map((w) => (
               <ListItem
                 key={w.id}
-                leading={
-                  <span className={s.ownIcon}>
-                    <WalletIcon aria-hidden />
-                  </span>
-                }
-                title={`Mon ${NETWORK_META[w.network].label} · ${w.label}`}
+                leading={<NetworkLogo network={w.network} size={40} />}
+                title={w.label.startsWith('Mon ') ? w.label : `Mon ${NETWORK_META[w.network].label} · ${w.label}`}
                 subtitle={formatPhone(w.msisdn)}
                 trailing={<NetworkBadge network={w.network} size="sm" variant="soft" />}
                 onClick={() => pick(w.msisdn, 'Moi', w.network)}

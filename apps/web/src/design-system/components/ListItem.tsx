@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight } from '../icons';
 import { cx } from '../../lib/cx';
 import s from './ListItem.module.css';
 

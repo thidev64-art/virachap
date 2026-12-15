@@ -55,3 +55,10 @@
 .swapping .from { transform: translateY(calc(var(--h) + var(--gap))) scale(0.97); border-radius: var(--r-lg); }
 .swapping .to { transform: translateY(calc(-1 * (var(--h) + var(--gap)))) scale(0.97); border-radius: var(--r-lg); }
 .settle .card { transition: none; }
+.cardHead { min-height: 34px; }
+.logo { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7), 0 4px 10px rgba(0, 0, 0, 0.18); }
+.tmoney { background: radial-gradient(120% 140% at 0% 0%, #fff3a6 0%, var(--c-tmoney) 45%, #f2b800 100%); }
+.flooz { background: radial-gradient(120% 140% at 0% 0%, #2f86d6 0%, var(--c-flooz) 50%, #003f78 100%); }
+.flooz { background: radial-gradient(130% 150% at 108% 130%, transparent 0 40%, #e96607 40.5% 45%, transparent 45.5%), radial-gradient(120% 140% at 0% 0%, #2f86d6 0%, var(--c-flooz) 50%, #003f78 100%); }
+.flooz::after { background: rgba(255, 255, 255, 0.08); }
+.tmoney::after { background: radial-gradient(circle, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.1)); }

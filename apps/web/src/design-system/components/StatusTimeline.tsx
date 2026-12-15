@@ -1,4 +1,4 @@
-import { Check, X, RotateCcw } from 'lucide-react';
+import { Check, X, RotateCcw } from '../icons';
 import { cx } from '../../lib/cx';
 import { formatTime } from '../../lib/format';
 import type { TimelineStep } from '../../lib/status';

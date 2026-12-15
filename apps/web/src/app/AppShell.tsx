@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router';
-import { History, House, ScanLine, Send, UserRound } from 'lucide-react';
+import { History, House, ScanLine, Send, UserRound } from '../design-system/icons';
 import { LiquidTabBar, type TabItem } from '../design-system';
 import s from './AppShell.module.css';
 

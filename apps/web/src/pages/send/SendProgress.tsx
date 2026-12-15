@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { ExternalLink, RotateCcw, Share2, ShieldAlert, X } from 'lucide-react';
+import { ExternalLink, RotateCcw, Share2, ShieldAlert, X } from '../../design-system/icons';
 import { api, errorMessage, isTerminal, type Transfer } from '../../api';
 import { Page } from '../../app/Page';
 import { AmountDisplay, Button, EmptyState, NetworkBadge, Skeleton, StatusTimeline, useToast } from '../../design-system';

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Copy, RefreshCw, Store } from 'lucide-react';
+import { Copy, RefreshCw, Store } from '../../design-system/icons';
 import { api, ApiError, errorMessage, type Merchant, type MerchantQr, type Network } from '../../api';
 import { Page } from '../../app/Page';
-import { AmountDisplay, Badge, Button, Input, ListGroup, ListItem, NetworkBadge, NumericKeypad, QrCode, Skeleton, useToast } from '../../design-system';
+import { AmountDisplay, Badge, Button, Input, ListGroup, ListItem, NumericKeypad, QrCode, Skeleton, useToast, NetworkLogo } from '../../design-system';
 import { applyAmountKey } from '../../lib/keypad';
 import { formatAmount, formatPhone } from '../../lib/format';
 import { LIMITS } from '../../lib/transfer';
@@ -49,7 +49,7 @@ function CreateMerchant({ onCreated }: { onCreated: (m: Merchant) => void }) {
         {wallets.map((w) => (
           <ListItem
             key={w.id}
-            leading={<NetworkBadge network={w.network} size="sm" />}
+            leading={<NetworkLogo network={w.network} size={40} />}
             title={w.label}
             subtitle={formatPhone(w.msisdn)}
             trailing={<input type="radio" name="wallet" checked={w.id === walletId} onChange={() => setWalletId(w.id)} aria-label={w.label} className={s.radio} />}

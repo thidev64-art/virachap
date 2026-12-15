@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, ShieldAlert, Store } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ShieldAlert, Store } from '../icons';
 import type { Transfer } from '../../api/types';
 import { cx } from '../../lib/cx';
 import { formatAmount, formatRelativeDate } from '../../lib/format';

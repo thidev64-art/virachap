@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CircleCheck, CircleAlert, Info } from 'lucide-react';
+import { CircleCheck, CircleAlert, Info } from '../icons';
 import { cx } from '../../lib/cx';
 import { haptic } from '../../lib/haptics';
 import s from './Toast.module.css';
