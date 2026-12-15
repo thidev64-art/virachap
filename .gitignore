@@ -10,3 +10,4 @@ coverage/
 .pglite/
 data/
 .vscode/
+.data/

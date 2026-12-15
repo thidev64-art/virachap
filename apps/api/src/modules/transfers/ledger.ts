@@ -1,0 +1,44 @@
+import { eq } from 'drizzle-orm';
+import type { Executor, Tx } from '../../db/index.js';
+import { ledgerEntries } from '../../db/schema.js';
+
+export const ACCOUNTS = {
+  providerClearing: (provider: string) => `provider:${provider}:clearing`,
+  /** Funds received from customers that we still owe (to the recipient or back to the sender). */
+  customerFunds: 'liability:customer_funds',
+  feeRevenue: 'revenue:fees',
+} as const;
+
+export type LedgerKind = (typeof ledgerEntries.$inferInsert)['kind'];
+
+/**
+ * Posts one balanced journal (one DEBIT + one CREDIT of the same amount). The unique index
+ * (transfer_id, kind, direction) makes a second posting of the same kind fail loudly.
+ */
+export async function postJournal(
+  tx: Tx,
+  j: { transferId: string; kind: LedgerKind; debit: string; credit: string; amount: number; operationId?: string | null },
+): Promise<void> {
+  if (!Number.isSafeInteger(j.amount) || j.amount < 0) throw new Error('ledger amount must be a non-negative integer');
+  if (j.amount === 0) return;
+  const base = { transferId: j.transferId, kind: j.kind, amount: j.amount, operationId: j.operationId ?? null };
+  await tx.insert(ledgerEntries).values([
+    { ...base, account: j.debit, direction: 'DEBIT' },
+    { ...base, account: j.credit, direction: 'CREDIT' },
+  ]);
+}
+
+/** Balance check helper: debits - credits per transfer (must be 0) and the net customer-funds position. */
+export async function ledgerSummary(db: Executor, transferId: string) {
+  const rows = await db.select().from(ledgerEntries).where(eq(ledgerEntries.transferId, transferId));
+  let debits = 0;
+  let credits = 0;
+  const byAccount: Record<string, number> = {};
+  for (const r of rows) {
+    const signed = r.direction === 'DEBIT' ? r.amount : -r.amount;
+    if (r.direction === 'DEBIT') debits += r.amount;
+    else credits += r.amount;
+    byAccount[r.account] = (byAccount[r.account] ?? 0) + signed;
+  }
+  return { debits, credits, balanced: debits === credits, byAccount, entries: rows };
+}

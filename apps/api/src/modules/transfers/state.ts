@@ -1,0 +1,42 @@
+import { eq } from 'drizzle-orm';
+import type { Tx } from '../../db/index.js';
+import { type TransferStatus, transferEvents, transfers } from '../../db/schema.js';
+
+export const TRANSITIONS: Record<TransferStatus, TransferStatus[]> = {
+  PENDING_COLLECTION: ['COLLECTED', 'FAILED'],
+  COLLECTED: ['PAYOUT_PENDING'],
+  PAYOUT_PENDING: ['COMPLETED', 'REFUNDING'],
+  COMPLETED: [],
+  // A collection confirmed AFTER we gave up on it (late payment) must be returned to the payer.
+  FAILED: ['REFUNDING'],
+  REFUNDING: ['REFUNDED'],
+  REFUNDED: [],
+};
+
+export type TransferRow = typeof transfers.$inferSelect;
+
+export class IllegalTransition extends Error {}
+
+/** Changes status (caller holds the row lock) and appends a transfer_events row. */
+export async function transition(
+  tx: Tx,
+  t: TransferRow,
+  to: TransferStatus,
+  note?: string,
+  extra: Partial<Pick<TransferRow, 'failureReason' | 'needsReview' | 'paymentUrl'>> & { data?: Record<string, unknown> } = {},
+): Promise<TransferRow> {
+  if (!TRANSITIONS[t.status].includes(to)) throw new IllegalTransition(`${t.status} -> ${to}`);
+  const { data, ...cols } = extra;
+  const [updated] = await tx
+    .update(transfers)
+    .set({ status: to, version: t.version + 1, updatedAt: new Date(), ...cols })
+    .where(eq(transfers.id, t.id))
+    .returning();
+  await tx.insert(transferEvents).values({ transferId: t.id, fromStatus: t.status, toStatus: to, note: note ?? null, data: data ?? null });
+  return updated!;
+}
+
+/** Records a non-status event (e.g. provider attempt, failover) in the timeline. */
+export async function note(tx: Tx, t: TransferRow, text: string, data?: Record<string, unknown>) {
+  await tx.insert(transferEvents).values({ transferId: t.id, fromStatus: t.status, toStatus: t.status, note: text, data: data ?? null });
+}
