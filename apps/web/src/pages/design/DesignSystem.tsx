@@ -47,11 +47,12 @@ const WALLETS: Wallet[] = [
 ];
 
 const now = new Date().toISOString();
+const MINE = new Set(['+22890112233', '+22897445566']);
 const SAMPLE: Transfer[] = [
-  { id: 'a', reference: 'VCDEMO1', status: 'COMPLETED', kind: 'TRANSFER', direction: 'OUT', amount: 15000, fee: 150, total: 15150, receive: 15000, from: 'TMONEY', to: 'FLOOZ', sourceMsisdn: '+22890112233', recipientMsisdn: '+22898123456', counterpartyName: 'Afi Mensah', createdAt: now, updatedAt: now, events: [] },
-  { id: 'b', reference: 'VCDEMO2', status: 'COMPLETED', kind: 'TRANSFER', direction: 'IN', amount: 25000, fee: 0, total: 25000, receive: 25000, from: 'FLOOZ', to: 'TMONEY', sourceMsisdn: '+22897001122', recipientMsisdn: '+22890112233', counterpartyName: 'Yao Kodjo', createdAt: now, updatedAt: now, events: [] },
-  { id: 'c', reference: 'VCDEMO3', status: 'PAYOUT_PENDING', kind: 'TRANSFER', direction: 'OUT', amount: 5000, fee: 50, total: 5050, receive: 5000, from: 'FLOOZ', to: 'TMONEY', sourceMsisdn: '+22897445566', recipientMsisdn: '+22891234567', counterpartyName: null, createdAt: now, updatedAt: now, events: [] },
-  { id: 'd', reference: 'VCDEMO4', status: 'REFUNDED', kind: 'MERCHANT', direction: 'OUT', amount: 3500, fee: 0, total: 3500, receive: 3500, from: 'TMONEY', to: 'TMONEY', sourceMsisdn: '+22890112233', recipientMsisdn: 'M-4821', counterpartyName: 'Boutique Chez Ama', createdAt: now, updatedAt: now, events: [] },
+  { id: 'a1b2c3d4-0001', type: 'P2P', status: 'COMPLETED', amount: 15000, fee: 150, total: 15150, receive: 15000, currency: 'XOF', from: 'TMONEY', to: 'FLOOZ', sourceMsisdn: '+22890112233', recipientMsisdn: '+22898123456', merchant: null, paymentUrl: null, failureReason: null, needsReview: false, createdAt: now, updatedAt: now },
+  { id: 'a1b2c3d4-0002', type: 'P2P', status: 'COMPLETED', amount: 25000, fee: 0, total: 25000, receive: 25000, currency: 'XOF', from: 'FLOOZ', to: 'TMONEY', sourceMsisdn: '+22897001122', recipientMsisdn: '+22890112233', merchant: null, paymentUrl: null, failureReason: null, needsReview: false, createdAt: now, updatedAt: now },
+  { id: 'a1b2c3d4-0003', type: 'P2P', status: 'PAYOUT_PENDING', amount: 5000, fee: 50, total: 5050, receive: 5000, currency: 'XOF', from: 'FLOOZ', to: 'TMONEY', sourceMsisdn: '+22897445566', recipientMsisdn: '+22891234567', merchant: null, paymentUrl: null, failureReason: null, needsReview: false, createdAt: now, updatedAt: now },
+  { id: 'a1b2c3d4-0004', type: 'MERCHANT', status: 'REFUNDED', amount: 3500, fee: 0, total: 3500, receive: 3500, currency: 'XOF', from: 'TMONEY', to: 'FLOOZ', sourceMsisdn: '+22890112233', recipientMsisdn: '+22896000101', merchant: { id: 'm1', name: 'Boutique Chez Ama' }, paymentUrl: null, failureReason: null, needsReview: false, createdAt: now, updatedAt: now },
 ];
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -229,7 +230,7 @@ export function DesignSystem() {
       <Section title="Listes et transactions">
         <ListGroup>
           {SAMPLE.map((t) => (
-            <TransactionRow key={t.id} transfer={t} onClick={() => toast.show(t.reference)} />
+            <TransactionRow key={t.id} transfer={t} mine={MINE} onClick={() => toast.show(t.id)} />
           ))}
           <ListItem title="Élément simple" subtitle="Avec chevron" onClick={() => {}} chevron />
           <SkeletonRow />

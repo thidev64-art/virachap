@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { RotateCcw, Share2, X } from 'lucide-react';
+import { ExternalLink, RotateCcw, Share2, ShieldAlert, X } from 'lucide-react';
 import { api, errorMessage, isTerminal, type Transfer } from '../../api';
 import { Page } from '../../app/Page';
 import { AmountDisplay, Button, EmptyState, NetworkBadge, Skeleton, StatusTimeline, useToast } from '../../design-system';
-import { counterpartyLabel } from '../../design-system/components/TransactionRow';
+import { counterpartyLabel, shortRef } from '../../lib/transfer';
+import { useMyNumbers } from '../../state/auth';
 import { cx } from '../../lib/cx';
 import { formatAmount } from '../../lib/format';
 import { haptic } from '../../lib/haptics';
@@ -48,6 +49,7 @@ export function SendProgress() {
   const [t, setT] = useState<Transfer | null>(null);
   const [error, setError] = useState<string | null>(null);
   const prev = useRef<string | null>(null);
+  const mine = useMyNumbers();
 
   useEffect(() => {
     let alive = true;
@@ -97,11 +99,12 @@ export function SendProgress() {
   const failed = t.status === 'FAILED';
   const refund = t.status === 'REFUNDING' || t.status === 'REFUNDED';
   const terminal = isTerminal(t.status);
-  const who = counterpartyLabel(t);
+  const who = counterpartyLabel(t, mine);
+  const merchant = t.type === 'MERCHANT';
   const from = NETWORK_META[t.from].label;
   const to = NETWORK_META[t.to].label;
 
-  const title = done
+  const title = done && merchant ? 'Paiement réussi !' : done
     ? 'Transfert réussi !'
     : failed
       ? 'Échec du transfert'
@@ -114,7 +117,7 @@ export function SendProgress() {
             : 'Envoi en cours…';
 
   const sub = done
-    ? `${who} a reçu ${formatAmount(t.receive)} sur ${to}.`
+    ? merchant ? `${who} a bien reçu votre paiement.` : `${who} a reçu ${formatAmount(t.receive)} sur ${to}.`
     : failed
       ? t.failureReason ?? "Le débit n'a pas abouti. Aucun montant n'a été prélevé."
       : refund
@@ -124,7 +127,7 @@ export function SendProgress() {
           : `Nous créditons ${who} sur ${to}.`;
 
   const share = async () => {
-    const text = `ViraChap — ${formatAmount(t.amount)} envoyés à ${who} (${from} → ${to}). Réf. ${t.reference}`;
+    const text = `ViraChap — ${formatAmount(t.amount)} envoyés à ${who} (${from} → ${to}). Réf. ${shortRef(t)}`;
     if (navigator.share) await navigator.share({ title: 'Reçu ViraChap', text }).catch(() => {});
     else {
       await navigator.clipboard?.writeText(text).catch(() => {});
@@ -178,10 +181,26 @@ export function SendProgress() {
         <h1 className={s.progressTitle}>{title}</h1>
         <AmountDisplay amount={t.amount} size="md" className={failed || refund ? 'tabular' : undefined} />
         <p className={s.progressSub}>{sub}</p>
+        {t.status === 'PENDING_COLLECTION' && t.paymentUrl && (
+          <div className={s.confirmCard}>
+            <p>
+              <b>Confirmer le paiement</b>
+              <span>Ouvrez la page sécurisée de l’opérateur pour valider le débit de {formatAmount(t.total)}. Nous suivons le statut automatiquement.</span>
+            </p>
+            <Button variant="accent" block icon={<ExternalLink />} onClick={() => window.open(t.paymentUrl!, '_blank', 'noopener')}>
+              Confirmer le paiement
+            </Button>
+          </div>
+        )}
+        {t.needsReview && (
+          <p className={s.review}>
+            <ShieldAlert aria-hidden /> En vérification manuelle : notre équipe confirme l’opération auprès de l’opérateur. Rien à faire de votre côté.
+          </p>
+        )}
         <div className={s.timelineCard}>
           <StatusTimeline steps={buildTimeline(t)} />
         </div>
-        <p className={s.recapNote}>Référence {t.reference}</p>
+        <p className={s.recapNote}>Référence {shortRef(t)}</p>
       </div>
     </Page>
   );

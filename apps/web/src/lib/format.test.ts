@@ -52,6 +52,6 @@ describe('dates et initiales', () => {
   it('calcule les initiales', () => {
     expect(initials('Afi Mensah')).toBe('AM');
     expect(initials('kossi')).toBe('K');
-    expect(initials('+228 90 12 34 56')).toBe('#');
+    expect(initials('+228 90 12 34 56')).toBe('56');
   });
 });

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { History as HistoryIcon } from 'lucide-react';
+import { useMyNumbers } from '../../state/auth';
+import { directionOf } from '../../lib/transfer';
 import { api, errorMessage, type Transfer } from '../../api';
 import { Page } from '../../app/Page';
 import { Button, EmptyState, ListGroup, SegmentedControl, Sheet, SkeletonRow, TransactionRow } from '../../design-system';
@@ -16,11 +18,11 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'merchant', label: 'Marchand' },
 ];
 
-function matches(t: Transfer, f: Filter): boolean {
+function matches(t: Transfer, f: Filter, mine: ReadonlySet<string>): boolean {
   if (f === 'all') return true;
-  if (f === 'merchant') return t.kind === 'MERCHANT';
-  if (f === 'in') return t.direction === 'IN';
-  return t.direction === 'OUT' && t.kind === 'TRANSFER';
+  if (f === 'merchant') return t.type === 'MERCHANT';
+  if (f === 'in') return directionOf(t, mine) === 'IN';
+  return directionOf(t, mine) === 'OUT' && t.type === 'P2P';
 }
 
 export function History() {
@@ -31,6 +33,7 @@ export function History() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [detail, setDetail] = useState<Transfer | null>(null);
+  const mine = useMyNumbers();
 
   const load = async (c: string | null) => {
     c ? setMore(true) : setLoading(true);
@@ -53,13 +56,13 @@ export function History() {
 
   const groups = useMemo(() => {
     const map = new Map<string, { label: string; items: Transfer[] }>();
-    for (const t of items.filter((x) => matches(x, filter))) {
+    for (const t of items.filter((x) => matches(x, filter, mine))) {
       const k = monthKey(t.createdAt);
       if (!map.has(k)) map.set(k, { label: formatMonth(t.createdAt), items: [] });
       map.get(k)!.items.push(t);
     }
     return [...map.values()];
-  }, [items, filter]);
+  }, [items, filter, mine]);
 
   return (
     <Page largeTitle="Historique">
@@ -80,7 +83,7 @@ export function History() {
             <h2 className={s.month}>{g.label}</h2>
             <ListGroup>
               {g.items.map((t) => (
-                <TransactionRow key={t.id} transfer={t} onClick={() => setDetail(t)} />
+                <TransactionRow key={t.id} transfer={t} mine={mine} onClick={() => setDetail(t)} />
               ))}
             </ListGroup>
           </section>

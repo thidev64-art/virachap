@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, errorMessage, USE_MOCK } from '../../api';
-import { MOCK_OTP } from '../../api/mock';
 import { Page } from '../../app/Page';
 import { Button, OtpInput, useToast } from '../../design-system';
 import { formatPhone } from '../../lib/format';
@@ -10,7 +9,7 @@ import { useAuth } from '../../state/auth';
 import s from './auth.module.css';
 
 export function Otp() {
-  const { state } = useLocation() as { state: { phone?: string } | null };
+  const { state } = useLocation() as { state: { phone?: string; devCode?: string } | null };
   const phone = state?.phone;
   const navigate = useNavigate();
   const { onVerified } = useAuth();
@@ -18,7 +17,8 @@ export function Otp() {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [wait, setWait] = useState(30);
+  const [wait, setWait] = useState(60);
+  const [devCode, setDevCode] = useState(state?.devCode);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -58,9 +58,9 @@ export function Otp() {
         <p className={s.error} role="alert">
           {error}
         </p>
-        {USE_MOCK && (
+        {(import.meta.env.DEV || USE_MOCK) && devCode && (
           <p className={s.demo}>
-            Mode démo : utilisez le code <b>{MOCK_OTP}</b>
+            {USE_MOCK ? 'Mode démo' : 'Dev'} : code <b>{devCode}</b>
           </p>
         )}
         <div className={s.spacer} />
@@ -70,8 +70,9 @@ export function Otp() {
           disabled={wait > 0}
           onClick={async () => {
             try {
-              await api.requestOtp(phone);
-              setWait(30);
+              const r = await api.requestOtp(phone);
+              setDevCode(r.devCode);
+              setWait(60);
               toast.show('Nouveau code envoyé', 'success');
             } catch (e) {
               toast.show(errorMessage(e), 'error');

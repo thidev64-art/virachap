@@ -1,24 +1,26 @@
-import { ArrowDownLeft, ArrowUpRight, Store } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ShieldAlert, Store } from 'lucide-react';
 import type { Transfer } from '../../api/types';
 import { cx } from '../../lib/cx';
-import { formatAmount, formatPhone, formatRelativeDate } from '../../lib/format';
+import { formatAmount, formatRelativeDate } from '../../lib/format';
 import { NETWORK_META } from '../../lib/network';
 import { STATUS_META } from '../../lib/status';
+import { counterpartyLabel, directionOf } from '../../lib/transfer';
 import { Avatar } from './Avatar';
 import { Badge } from './Badge';
 import { ListItem } from './ListItem';
 import s from './TransactionRow.module.css';
 
-export function counterpartyLabel(t: Transfer): string {
-  if (t.counterpartyName) return t.counterpartyName;
-  const msisdn = t.direction === 'IN' ? t.sourceMsisdn : t.recipientMsisdn;
-  return msisdn.startsWith('+') ? formatPhone(msisdn) : msisdn;
+export interface TransactionRowProps {
+  transfer: Transfer;
+  /** Mes numéros liés : sert à distinguer envoyé / reçu */
+  mine?: ReadonlySet<string>;
+  onClick?: () => void;
 }
 
-export function TransactionRow({ transfer: t, onClick }: { transfer: Transfer; onClick?: () => void }) {
-  const isIn = t.direction === 'IN';
-  const isMerchant = t.kind === 'MERCHANT';
-  const name = counterpartyLabel(t);
+export function TransactionRow({ transfer: t, mine = new Set(), onClick }: TransactionRowProps) {
+  const isIn = directionOf(t, mine) === 'IN';
+  const isMerchant = t.type === 'MERCHANT';
+  const name = counterpartyLabel(t, mine);
   const route = isMerchant ? `Marchand · ${NETWORK_META[t.from].label}` : `${NETWORK_META[t.from].label} → ${NETWORK_META[t.to].label}`;
   const status = STATUS_META[t.status];
   const failed = t.status === 'FAILED' || t.status === 'REFUNDED';
@@ -46,7 +48,13 @@ export function TransactionRow({ transfer: t, onClick }: { transfer: Transfer; o
           <span className={cx(s.amount, 'tabular', isIn && s.amountIn, failed && s.amountFailed)}>
             {formatAmount(isIn ? t.amount : -t.amount, { signed: true })}
           </span>
-          {t.status !== 'COMPLETED' ? <Badge tone={status.tone}>{status.short}</Badge> : <span className={s.route}>{route}</span>}
+          {t.needsReview ? (
+            <Badge tone="warning" icon={<ShieldAlert />}>Vérification</Badge>
+          ) : t.status !== 'COMPLETED' ? (
+            <Badge tone={status.tone}>{status.short}</Badge>
+          ) : (
+            <span className={s.route}>{route}</span>
+          )}
         </>
       }
     />

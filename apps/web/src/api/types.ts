@@ -1,4 +1,4 @@
-/** Types partagés de l'API ViraChap (cf. docs/architecture.md, préfixe /v1). */
+/** Types de l'API ViraChap — contrat exact de docs/architecture.md (préfixe /v1). */
 import type { Network } from '../lib/network';
 export type { Network };
 
@@ -13,6 +13,10 @@ export type TransferStatus =
 
 export const TERMINAL_STATUSES: readonly TransferStatus[] = ['COMPLETED', 'FAILED', 'REFUNDED'];
 
+export function isTerminal(status: TransferStatus): boolean {
+  return TERMINAL_STATUSES.includes(status);
+}
+
 export interface Wallet {
   id: string;
   network: Network;
@@ -20,39 +24,21 @@ export interface Wallet {
   label: string;
 }
 
-export interface Limits {
-  perTransaction: number;
-  daily: number;
-  usedToday: number;
-}
-
-export interface User {
+/** GET /me */
+export interface Me {
   id: string;
   phone: string;
-  displayName?: string | null;
-  hasPin?: boolean;
-}
-
-/** GET /me → profil + numéros liés */
-export interface Me extends User {
+  hasPin: boolean;
+  createdAt: string;
   wallets: Wallet[];
-  limits?: Limits;
 }
 
+/** Élément de GET /contacts/recent → { contacts } */
 export interface Contact {
   msisdn: string;
   network: Network;
-  name?: string | null;
-  lastAt?: string;
-}
-
-export interface Quote {
-  quoteId: string;
-  amount: number;
-  fee: number;
-  total: number;
-  receive: number;
-  expiresAt: string;
+  lastAt: string;
+  count: number;
 }
 
 export interface QuoteRequest {
@@ -62,34 +48,51 @@ export interface QuoteRequest {
   recipientMsisdn: string;
 }
 
-export interface TransferEvent {
-  status: TransferStatus;
-  at: string;
-}
-
-export type TransferKind = 'TRANSFER' | 'MERCHANT';
-export type TransferDirection = 'OUT' | 'IN';
-
-export interface Transfer {
-  id: string;
-  reference: string;
-  status: TransferStatus;
-  kind: TransferKind;
-  direction: TransferDirection;
+/** POST /quotes (201) */
+export interface Quote {
+  quoteId: string;
   amount: number;
   fee: number;
   total: number;
   receive: number;
   from: Network;
   to: Network;
+  recipientMsisdn: string;
+  currency: 'XOF';
+  expiresAt: string;
+}
+
+export interface TransferEvent {
+  status: TransferStatus;
+  from: TransferStatus | null;
+  note: string | null;
+  at: string;
+}
+
+export type TransferType = 'P2P' | 'MERCHANT';
+
+export interface Transfer {
+  id: string;
+  type: TransferType;
+  status: TransferStatus;
+  amount: number;
+  fee: number;
+  total: number;
+  receive: number;
+  currency: 'XOF';
+  from: Network;
+  to: Network;
   sourceMsisdn: string;
   recipientMsisdn: string;
-  /** Nom affiché de la contrepartie (destinataire, expéditeur ou marchand) */
-  counterpartyName?: string | null;
-  failureReason?: string | null;
+  merchant: { id: string; name: string } | null;
+  /** Page de confirmation de l'agrégateur, tant que PENDING_COLLECTION */
+  paymentUrl: string | null;
+  failureReason: string | null;
+  needsReview: boolean;
   createdAt: string;
   updatedAt: string;
-  events: TransferEvent[];
+  /** Présent sur GET /transfers/:id uniquement */
+  events?: TransferEvent[];
 }
 
 export interface CreateTransferRequest {
@@ -103,63 +106,77 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 
+export interface OtpRequestResponse {
+  sent: true;
+  expiresIn: number;
+  /** Uniquement hors production */
+  devCode?: string;
+}
+
 export interface VerifyOtpResponse {
   accessToken: string;
-  user: User;
+  expiresIn: number;
+  user: { id: string; phone: string; hasPin: boolean };
   needsPin: boolean;
 }
 
-export interface MerchantQr {
-  merchantId: string;
+export interface Merchant {
+  id: string;
   name: string;
-  /** Contenu à encoder dans le QR */
-  payload: string;
+  network: Network;
+  msisdn: string;
+  active: boolean;
+}
+
+/** GET /merchant/qr */
+export interface MerchantQr {
+  /** `VC1.<payload>.<hmac>` */
+  qr: string;
+  merchant: { id: string; name: string };
+  amount: number | null;
+  expiresAt: string;
+  nonce: string;
 }
 
 export interface MerchantPayRequest {
-  merchantCode: string;
-  amount: number;
+  qr: string;
+  amount?: number;
   sourceMsisdn: string;
   pin: string;
-}
-
-export interface ApiErrorBody {
-  code: string;
-  message: string;
 }
 
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
-  constructor(status: number, code: string, message: string) {
+  readonly details: Record<string, unknown> | undefined;
+  constructor(status: number, code: string, message: string, details?: Record<string, unknown>) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
 /** Interface unique implémentée par le client HTTP et par l'API simulée. */
 export interface ApiClient {
   readonly isMock: boolean;
-  requestOtp(phone: string): Promise<{ sent: true }>;
+  requestOtp(phone: string): Promise<OtpRequestResponse>;
   verifyOtp(phone: string, code: string): Promise<VerifyOtpResponse>;
   setPin(pin: string, currentPin?: string): Promise<void>;
-  /** Tente de restaurer la session via le cookie de refresh. Renvoie false si aucune session. */
+  /** Restaure la session via le cookie de refresh. false si aucune session. */
   refresh(): Promise<boolean>;
   logout(): Promise<void>;
   me(): Promise<Me>;
-  addWallet(input: { network: Network; msisdn: string; label: string }): Promise<Wallet>;
+  addWallet(input: { network: Network; msisdn: string; label?: string }): Promise<Wallet>;
   removeWallet(id: string): Promise<void>;
   recentContacts(): Promise<Contact[]>;
   quote(input: QuoteRequest): Promise<Quote>;
   createTransfer(input: CreateTransferRequest, idempotencyKey: string): Promise<Transfer>;
-  listTransfers(cursor?: string | null): Promise<Page<Transfer>>;
+  listTransfers(cursor?: string | null, limit?: number): Promise<Page<Transfer>>;
   getTransfer(id: string): Promise<Transfer>;
-  merchantQr(): Promise<MerchantQr>;
+  listMerchants(): Promise<Merchant[]>;
+  createMerchant(input: { name: string; network: Network; msisdn: string }): Promise<Merchant>;
+  merchantQr(input?: { amount?: number; ttl?: number; merchantId?: string }): Promise<MerchantQr>;
   merchantPay(input: MerchantPayRequest, idempotencyKey: string): Promise<Transfer>;
-}
-
-export function isTerminal(status: TransferStatus): boolean {
-  return TERMINAL_STATUSES.includes(status);
 }

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, type Me } from '../api';
+import { api, onSessionEnded, type Me } from '../api';
 
 type Status = 'loading' | 'anonymous' | 'needsPin' | 'authenticated';
 
@@ -22,7 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const reloadMe = useCallback(async () => {
     const m = await api.me();
     setMe(m);
-    setStatus(m.hasPin === false ? 'needsPin' : 'authenticated');
+    setStatus(m.hasPin ? 'authenticated' : 'needsPin');
   }, []);
 
   useEffect(() => {
@@ -41,6 +41,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       alive = false;
     };
   }, [reloadMe]);
+
+  // Refresh impossible (cookie expiré/révoqué) → retour à la connexion.
+  useEffect(
+    () =>
+      onSessionEnded(() => {
+        setMe(null);
+        setStatus('anonymous');
+      }),
+    [],
+  );
 
   const onVerified = useCallback(
     async (needsPin: boolean) => {
@@ -70,4 +80,10 @@ export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth hors AuthProvider');
   return ctx;
+}
+
+/** Ensemble de mes numéros liés (pour savoir si un transfert est reçu ou envoyé). */
+export function useMyNumbers(): ReadonlySet<string> {
+  const { me } = useAuth();
+  return useMemo(() => new Set((me?.wallets ?? []).map((w) => w.msisdn).concat(me?.phone ?? [])), [me]);
 }

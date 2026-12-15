@@ -17,6 +17,7 @@ import { Receive } from './pages/receive/Receive';
 import { SendAmount } from './pages/send/SendAmount';
 import { SendProgress } from './pages/send/SendProgress';
 import { SendRecipient } from './pages/send/SendRecipient';
+import { TransferReturn } from './pages/send/TransferReturn';
 import { AuthProvider, useAuth } from './state/auth';
 import { SendFlowProvider } from './state/sendFlow';
 import { Splash } from './app/guards';
@@ -49,6 +50,7 @@ export function App() {
                 <Route path="/envoyer" element={<SendRecipient />} />
                 <Route path="/envoyer/montant" element={<SendAmount />} />
                 <Route path="/envoyer/suivi/:id" element={<SendProgress />} />
+                <Route path="/transfers/return" element={<TransferReturn />} />
                 <Route path="/historique" element={<History />} />
                 <Route path="/recevoir" element={<Receive />} />
                 <Route path="/payer" element={<Pay />} />

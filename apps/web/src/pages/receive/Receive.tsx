@@ -24,7 +24,7 @@ export function Receive() {
     );
   }
 
-  const payload = `virachap://send?to=${encodeURIComponent(w.msisdn)}&n=${w.network}&name=${encodeURIComponent(me?.displayName ?? '')}`;
+  const payload = `virachap://send?to=${encodeURIComponent(w.msisdn)}&n=${w.network}`;
   const copy = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -56,7 +56,7 @@ export function Receive() {
         <div className={s.qrInner}>
           <QrCode value={payload} size={208} label={`QR code pour recevoir sur ${formatPhone(w.msisdn)}`} />
         </div>
-        <p className={s.qrName}>{me?.displayName}</p>
+        <p className={s.qrName}>{w.label}</p>
         <p className={s.qrNum}>{formatPhone(w.msisdn)}</p>
       </div>
       <p className={s.help}>Faites scanner ce code depuis ViraChap, ou partagez votre numéro.</p>

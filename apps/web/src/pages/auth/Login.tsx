@@ -20,8 +20,8 @@ export function Login() {
     setBusy(true);
     setError(null);
     try {
-      await api.requestOtp(msisdn);
-      navigate('/connexion/code', { state: { phone: msisdn } });
+      const r = await api.requestOtp(msisdn);
+      navigate('/connexion/code', { state: { phone: msisdn, devCode: r.devCode } });
     } catch (err) {
       setError(errorMessage(err));
     } finally {

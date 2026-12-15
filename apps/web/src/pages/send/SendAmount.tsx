@@ -11,24 +11,25 @@ import { useDebounced } from '../../lib/hooks';
 import { uuid } from '../../lib/id';
 import { applyAmountKey } from '../../lib/keypad';
 import { NETWORK_META, normalizeMsisdn, otherNetwork } from '../../lib/network';
-import { useAuth } from '../../state/auth';
+import { LIMITS } from '../../lib/transfer';
 import { useSendFlow } from '../../state/sendFlow';
 import { SourcePicker } from './SourcePicker';
 import { useSource } from './useSource';
 import s from './send.module.css';
 
-const MIN = 100;
+const MIN = LIMITS.min;
 const CHIPS = [1000, 5000, 10000, 25000];
 
 export function SendAmount() {
   const navigate = useNavigate();
-  const { me } = useAuth();
+
   const { draft, update } = useSendFlow();
   const from = draft.from;
   const to = otherNetwork(from);
   const { source, options } = useSource(from);
   const recipient = normalizeMsisdn(draft.recipient);
-  const max = Math.min(me?.limits?.perTransaction ?? 500_000, Math.max(0, (me?.limits?.daily ?? Infinity) - (me?.limits?.usedToday ?? 0)));
+  const max = LIMITS.perTransaction;
+  const [requote, setRequote] = useState(0);
 
   const amount = parseInt(draft.amount || '0', 10);
   const debounced = useDebounced(amount, 350);
@@ -58,7 +59,7 @@ export function SendAmount() {
     return () => {
       alive = false;
     };
-  }, [debounced, from, to, recipient, max]);
+  }, [debounced, from, to, recipient, max, requote]);
 
   if (!recipient) return <Navigate to="/envoyer" replace />;
 
@@ -99,9 +100,12 @@ export function SendAmount() {
       update({ amount: '' });
       navigate(`/envoyer/suivi/${t.id}`, { replace: true });
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'QUOTE_EXPIRED') {
+      // Erreur définitive (4xx) : nouvelle clé pour la prochaine tentative. Erreur réseau : même clé (rejeu sûr).
+      if (e instanceof ApiError && e.status > 0) idemKey.current = uuid();
+      if (e instanceof ApiError && (e.code === 'QUOTE_EXPIRED' || e.code === 'QUOTE_ALREADY_USED')) {
         setSheet('recap');
         setQuote(null);
+        setRequote((n) => n + 1);
       }
       setPinError(errorMessage(e));
       return false;

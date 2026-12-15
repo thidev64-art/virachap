@@ -1,12 +1,18 @@
-import { defineConfig } from 'vitest/config';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig({
-  plugins: [react()],
-  server: { port: 5173, host: true },
-  build: { target: 'es2022', sourcemap: true },
-  test: {
-    environment: 'node',
-    include: ['src/**/*.test.ts'],
-  },
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  // En dev, /v1 est relayé vers l'API : même origine → cookie de refresh SameSite=Strict OK.
+  const target = env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:3000';
+  return {
+    plugins: [react()],
+    server: {
+      port: 5173,
+      host: true,
+      proxy: { '/v1': { target, changeOrigin: false } },
+    },
+    preview: { proxy: { '/v1': { target, changeOrigin: false } } },
+    build: { target: 'es2022', sourcemap: true },
+  };
 });

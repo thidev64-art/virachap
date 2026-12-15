@@ -1,18 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { buildMerchantPayload, parseMerchantPayload } from './merchant';
+import { buildUnsignedQr, parseMerchantQr } from './merchant';
 import { buildTimeline } from './status';
 
-describe('QR marchand', () => {
-  it('lit un code brut', () => {
-    expect(parseMerchantPayload(' m-4821 ')).toEqual({ code: 'M-4821' });
-  });
+describe('QR marchand VC1', () => {
   it('fait l’aller-retour', () => {
-    const raw = buildMerchantPayload({ code: 'M-1007', name: 'Pharmacie du Grand Marché', amount: 2500 });
-    expect(parseMerchantPayload(raw)).toEqual({ code: 'M-1007', name: 'Pharmacie du Grand Marché', amount: 2500 });
+    const qr = buildUnsignedQr({ m: 'b6f0c1d2-merchant', a: 2500, e: 1_900_000_000, n: 'abc' }, 'sig');
+    expect(qr.startsWith('VC1.')).toBe(true);
+    expect(parseMerchantQr(` ${qr} `)).toEqual({ qr, merchantId: 'b6f0c1d2-merchant', amount: 2500, expiresAt: new Date(1_900_000_000_000) });
+  });
+  it('accepte un QR sans montant et des caractères accentués', () => {
+    const qr = buildUnsignedQr({ m: 'café-é', e: 10, n: 'x' });
+    expect(parseMerchantQr(qr)?.amount).toBeUndefined();
+    expect(parseMerchantQr(qr)?.merchantId).toBe('café-é');
   });
   it('refuse les contenus inconnus', () => {
-    expect(parseMerchantPayload('https://example.com')).toBeNull();
-    expect(parseMerchantPayload('virachap://pay?m=XYZ')).toBeNull();
+    expect(parseMerchantQr('https://example.com')).toBeNull();
+    expect(parseMerchantQr('VC1.pasdujson.sig')).toBeNull();
+    expect(parseMerchantQr('VC2.e30.sig')).toBeNull();
+    expect(parseMerchantQr('VC1.e30.sig')).toBeNull(); // {} : champs manquants
   });
 });
 
@@ -30,7 +35,7 @@ describe('buildTimeline', () => {
     expect(steps[2].state).toBe('error');
   });
   it('affiche l’échec du débit', () => {
-    const steps = buildTimeline({ ...base, status: 'FAILED', events: [] });
+    const steps = buildTimeline({ ...base, status: 'FAILED' });
     expect(steps[steps.length - 1].state).toBe('error');
   });
 });

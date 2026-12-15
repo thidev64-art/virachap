@@ -1,0 +1,76 @@
+/** Messages français pour les codes d'erreur de l'API (cf. docs/architecture.md). */
+import { formatAmount } from '../lib/format';
+
+type Details = Record<string, unknown> | undefined;
+
+const plural = (n: number, w: string) => `${n} ${w}${n > 1 ? 's' : ''}`;
+const num = (d: Details, k: string): number | null => (d && typeof d[k] === 'number' ? (d[k] as number) : null);
+
+const MESSAGES: Record<string, string | ((d: Details) => string)> = {
+  NETWORK: 'Connexion impossible. Vérifiez votre réseau.',
+  RATE_LIMITED: 'Trop de requêtes. Patientez un instant.',
+  VALIDATION_ERROR: 'Données invalides.',
+  INTERNAL_ERROR: 'Erreur du serveur. Réessayez plus tard.',
+  // Session
+  UNAUTHORIZED: 'Session expirée. Reconnectez-vous.',
+  INVALID_TOKEN: 'Session expirée. Reconnectez-vous.',
+  NO_REFRESH: 'Session expirée. Reconnectez-vous.',
+  INVALID_REFRESH: 'Session expirée. Reconnectez-vous.',
+  REFRESH_REUSED: 'Session révoquée par sécurité. Reconnectez-vous.',
+  // OTP
+  OTP_INVALID: (d) => {
+    const n = num(d, 'remainingAttempts');
+    return n === null ? 'Code incorrect.' : n > 0 ? `Code incorrect. Il vous reste ${plural(n, 'essai')}.` : 'Code incorrect. Demandez un nouveau code.';
+  },
+  OTP_EXPIRED: 'Ce code a expiré. Demandez-en un nouveau.',
+  OTP_LOCKED: 'Trop de tentatives. Demandez un nouveau code.',
+  OTP_COOLDOWN: (d) => {
+    const s = num(d, 'retryAfter');
+    return s ? `Patientez ${s} s avant de redemander un code.` : 'Patientez avant de redemander un code.';
+  },
+  OTP_TOO_MANY: 'Trop de codes demandés. Réessayez dans une heure.',
+  // PIN
+  WEAK_PIN: 'PIN trop simple (évitez 0000, 1234…). Choisissez-en un autre.',
+  PIN_ALREADY_SET: 'Un PIN existe déjà : saisissez l’actuel pour le changer.',
+  INVALID_PIN: (d) => {
+    const n = num(d, 'remainingAttempts');
+    return n === null ? 'PIN incorrect.' : n > 0 ? `PIN incorrect. Il vous reste ${plural(n, 'essai')}.` : 'PIN incorrect.';
+  },
+  PIN_LOCKED: 'PIN bloqué pendant 30 minutes après 5 erreurs.',
+  PIN_NOT_SET: 'Créez d’abord votre PIN.',
+  // Portefeuilles
+  NETWORK_MISMATCH: 'Ce numéro n’appartient pas au réseau choisi.',
+  NETWORK_UNKNOWN: 'Réseau du numéro inconnu.',
+  WALLET_EXISTS: 'Ce numéro est déjà lié à votre compte.',
+  TOO_MANY_WALLETS: 'Nombre maximal de numéros liés atteint.',
+  // Devis / transferts
+  AMOUNT_TOO_LOW: `Montant minimum : ${formatAmount(100)}.`,
+  AMOUNT_TOO_HIGH: `Plafond par transaction : ${formatAmount(500_000)}.`,
+  DAILY_LIMIT_EXCEEDED: `Plafond journalier atteint (${formatAmount(2_000_000)}).`,
+  QUOTE_EXPIRED: 'Le devis a expiré. Il a été recalculé, confirmez à nouveau.',
+  QUOTE_ALREADY_USED: 'Ce devis a déjà été utilisé.',
+  SOURCE_NOT_LINKED: 'Le numéro source n’est pas lié à votre compte.',
+  SAME_NUMBER: 'Le numéro source et le bénéficiaire sont identiques.',
+  IDEMPOTENCY_KEY_REQUIRED: 'Requête incomplète. Réessayez.',
+  IDEMPOTENCY_KEY_REUSED: 'Cette opération a déjà été envoyée avec d’autres données.',
+  NOT_FOUND: 'Élément introuvable.',
+  // Marchand
+  MERCHANT_NOT_FOUND: 'Aucun compte marchand.',
+  QR_INVALID: 'QR code invalide.',
+  QR_EXPIRED: 'QR code expiré. Demandez-en un nouveau au marchand.',
+  QR_ALREADY_USED: 'Ce QR code a déjà été utilisé.',
+  AMOUNT_REQUIRED: 'Saisissez un montant.',
+  AMOUNT_MISMATCH: 'Le montant ne correspond pas à celui du QR code.',
+};
+
+/** Message à afficher pour un code ; à défaut, le message du serveur. */
+export function messageForCode(code: string, details?: Details, fallback?: string): string {
+  const m = MESSAGES[code];
+  if (typeof m === 'function') return m(details);
+  return m ?? fallback ?? 'Une erreur est survenue.';
+}
+
+/** Codes qui signifient « jeton d'accès expiré » (déclenchent un refresh). */
+export const ACCESS_TOKEN_CODES = new Set(['UNAUTHORIZED', 'INVALID_TOKEN']);
+/** Codes qui signifient « session terminée ». */
+export const SESSION_ENDED_CODES = new Set(['NO_REFRESH', 'INVALID_REFRESH', 'REFRESH_REUSED']);

@@ -30,3 +30,4 @@
 .rows dd { margin: 0; font-weight: var(--fw-semibold); text-align: right; font-variant-numeric: tabular-nums; }
 .ref { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: var(--r-pill); background: var(--c-surface-3); font-family: ui-monospace, monospace; font-size: var(--fs-sm); font-weight: var(--fw-bold); }
 .ref svg { width: 14px; height: 14px; }
+.inlineIcon { display: inline; width: 16px; height: 16px; vertical-align: -3px; color: var(--c-warning); }

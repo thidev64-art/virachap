@@ -1,18 +1,19 @@
 /**
- * API simulée en mémoire, mêmes types que l'API réelle.
- * - Code OTP de démo : 123456
+ * API simulée en mémoire, mêmes types et mêmes codes d'erreur que l'API réelle.
+ * - Code OTP : renvoyé dans `devCode` (toujours 123456)
  * - Transfert : PENDING_COLLECTION → COLLECTED → PAYOUT_PENDING → COMPLETED en ~5 s
- * - Montant se terminant par 13 (ex. 5 013) : échec du payout → REFUNDING → REFUNDED
- * - Montant se terminant par 66 (ex. 2 066) : échec du débit → FAILED
+ * - Montant se terminant par 13 (ex. 5 013) : payout échoué → REFUNDING → REFUNDED
+ * - Montant se terminant par 66 (ex. 2 066) : débit échoué → FAILED
  */
 import { detectNetwork, normalizeMsisdn, type Network } from '../lib/network';
 import { uuid } from '../lib/id';
+import { buildUnsignedQr, parseMerchantQr } from '../lib/merchant';
+import { messageForCode } from './errors';
 import {
   ApiError,
-
   type ApiClient,
   type Contact,
-  type Me,
+  type Merchant,
   type Quote,
   type Transfer,
   type TransferStatus,
@@ -21,46 +22,54 @@ import {
 
 export const MOCK_OTP = '123456';
 const SESSION_KEY = 'vc.mock.session';
-const PAGE_SIZE = 8;
-const LIMITS = { perTransaction: 500_000, daily: 1_500_000 };
+const LIMITS = { perTransaction: 500_000, daily: 2_000_000 };
+const WEAK_PINS = new Set(['0000', '1111', '2222', '3333', '4444', '5555', '6666', '7777', '8888', '9999', '1234', '4321', '0123', '1212']);
 
 interface Session {
   phone: string;
   pin: string | null;
-  displayName: string;
+  createdAt: string;
   wallets: Wallet[];
+  merchants: Merchant[];
   loggedIn: boolean;
 }
 
 const wait = (min = 250, max = 700) => new Promise((r) => setTimeout(r, min + Math.random() * (max - min)));
 
-export function computeFee(amount: number): number {
-  return Math.max(50, Math.ceil((amount * 0.01) / 5) * 5);
+function fail(status: number, code: string, details?: Record<string, unknown>): never {
+  throw new ApiError(status, code, messageForCode(code, details), details);
 }
 
-const CONTACTS: Contact[] = [
-  { msisdn: '+22898123456', network: 'FLOOZ', name: 'Afi Mensah' },
-  { msisdn: '+22891234567', network: 'TMONEY', name: 'Yao Kodjo' },
-  { msisdn: '+22899887766', network: 'FLOOZ', name: 'Ama Lawson' },
-  { msisdn: '+22870556677', network: 'TMONEY', name: 'Koffi Adjo' },
-  { msisdn: '+22879001122', network: 'FLOOZ', name: 'Esso Bawa' },
-  { msisdn: '+22892443311', network: 'TMONEY', name: 'Mawuli Dogbe' },
+/** Miroir de apps/api/src/config/fees.ts (barème par paliers, arrondi au franc supérieur). */
+const FEE_TIERS = [
+  { upTo: 5_000, bps: 150 },
+  { upTo: 50_000, bps: 120 },
+  { upTo: 200_000, bps: 100 },
+  { upTo: Infinity, bps: 80 },
+];
+export function computeFee(amount: number): number {
+  const tier = FEE_TIERS.find((t) => amount <= t.upTo)!;
+  return Math.min(5_000, Math.max(25, Math.ceil((amount * tier.bps) / 10_000)));
+}
+
+const CONTACTS: Array<Pick<Contact, 'msisdn' | 'network'>> = [
+  { msisdn: '+22898123456', network: 'FLOOZ' },
+  { msisdn: '+22891234567', network: 'TMONEY' },
+  { msisdn: '+22899887766', network: 'FLOOZ' },
+  { msisdn: '+22870556677', network: 'TMONEY' },
+  { msisdn: '+22879001122', network: 'FLOOZ' },
 ];
 
-const MERCHANTS: Record<string, string> = {
-  'M-4821': 'Boutique Chez Ama',
-  'M-1007': 'Pharmacie du Grand Marché',
-  'M-2210': 'Café Kpalimé',
-};
-
-function ref(): string {
-  return 'VC' + Math.random().toString(36).slice(2, 8).toUpperCase() + Date.now().toString(36).slice(-3).toUpperCase();
-}
+const SEED_MERCHANTS = [
+  { id: 'm-seed-1', name: 'Boutique Chez Ama' },
+  { id: 'm-seed-2', name: 'Pharmacie du Grand Marché' },
+];
 
 function loadSession(): Session | null {
   try {
     const raw = localStorage.getItem(SESSION_KEY);
-    return raw ? (JSON.parse(raw) as Session) : null;
+    const s = raw ? (JSON.parse(raw) as Session) : null;
+    return s ? { ...s, merchants: s.merchants ?? [], createdAt: s.createdAt ?? new Date().toISOString() } : null;
   } catch {
     return null;
   }
@@ -71,66 +80,6 @@ function saveSession(s: Session | null) {
   else localStorage.removeItem(SESSION_KEY);
 }
 
-function seedTransfers(ownT: string, ownF: string): Transfer[] {
-  const now = Date.now();
-  const day = 86_400_000;
-  type Seed = [daysAgo: number, kind: 'OUT' | 'IN' | 'MERCHANT', amount: number, contact: number, status?: TransferStatus];
-  const seeds: Seed[] = [
-    [0.1, 'OUT', 10_000, 0],
-    [0.4, 'IN', 25_000, 1],
-    [1.2, 'MERCHANT', 3_500, -1],
-    [2.5, 'OUT', 5_013, 2, 'REFUNDED'],
-    [4, 'OUT', 15_000, 3],
-    [7, 'IN', 7_500, 4],
-    [12, 'OUT', 50_000, 0],
-    [18, 'MERCHANT', 12_000, -2],
-    [26, 'OUT', 2_066, 5, 'FAILED'],
-    [33, 'OUT', 20_000, 1],
-    [38, 'IN', 100_000, 2],
-    [45, 'OUT', 8_000, 4],
-    [52, 'MERCHANT', 4_200, -3],
-    [61, 'OUT', 30_000, 3],
-    [70, 'IN', 12_500, 0],
-    [84, 'OUT', 6_000, 5],
-  ];
-  const merchants = Object.entries(MERCHANTS);
-  return seeds.map(([daysAgo, kind, amount, ci, status = 'COMPLETED'], i) => {
-    const created = new Date(now - daysAgo * day);
-    const c = ci >= 0 ? CONTACTS[ci] : null;
-    const m = ci < 0 ? merchants[(-ci - 1) % merchants.length] : null;
-    const isIn = kind === 'IN';
-    const to: Network = isIn ? (c!.network === 'TMONEY' ? 'FLOOZ' : 'TMONEY') : c ? c.network : 'TMONEY';
-    const from: Network = isIn ? (c ? c.network : 'FLOOZ') : to === 'TMONEY' ? 'FLOOZ' : 'TMONEY';
-    const fee = kind === 'MERCHANT' || isIn ? 0 : computeFee(amount);
-    const events = buildEvents(status, created.getTime());
-    return {
-      id: `seed-${i}`,
-      reference: `VC${(9_100_000 + i * 7919).toString(36).toUpperCase()}`,
-      status,
-      kind: kind === 'MERCHANT' ? 'MERCHANT' : 'TRANSFER',
-      direction: isIn ? 'IN' : 'OUT',
-      amount,
-      fee,
-      total: amount + fee,
-      receive: amount,
-      from: kind === 'MERCHANT' ? 'TMONEY' : from,
-      to: kind === 'MERCHANT' ? 'TMONEY' : to,
-      sourceMsisdn: isIn ? c!.msisdn : kind === 'MERCHANT' || from === 'TMONEY' ? ownT : ownF,
-      recipientMsisdn: isIn ? (to === 'TMONEY' ? ownT : ownF) : c ? c.msisdn : '+22890000000',
-      counterpartyName: c?.name ?? m?.[1] ?? null,
-      failureReason:
-        status === 'FAILED'
-          ? "Débit refusé par l'opérateur (solde insuffisant ou opération annulée)."
-          : status === 'REFUNDED'
-            ? "Le réseau de destination n'a pas pu créditer le bénéficiaire. Vous avez été remboursé."
-            : null,
-      createdAt: created.toISOString(),
-      updatedAt: events[events.length - 1].at,
-      events,
-    } satisfies Transfer;
-  });
-}
-
 function buildEvents(final: TransferStatus, start: number) {
   const path: TransferStatus[] =
     final === 'FAILED'
@@ -138,7 +87,79 @@ function buildEvents(final: TransferStatus, start: number) {
       : final === 'REFUNDED'
         ? ['PENDING_COLLECTION', 'COLLECTED', 'PAYOUT_PENDING', 'REFUNDING', 'REFUNDED']
         : ['PENDING_COLLECTION', 'COLLECTED', 'PAYOUT_PENDING', 'COMPLETED'];
-  return path.map((status, i) => ({ status, at: new Date(start + i * 1800).toISOString() }));
+  return path.map((status, i) => ({ status, from: i ? path[i - 1] : null, note: null, at: new Date(start + i * 1800).toISOString() }));
+}
+
+function seedTransfers(ownT: string, ownF: string): Transfer[] {
+  const now = Date.now();
+  const day = 86_400_000;
+  type Seed = [daysAgo: number, kind: 'OUT' | 'IN' | 'MERCHANT', amount: number, contact: number, status?: TransferStatus];
+  const seeds: Seed[] = [
+    [0.1, 'OUT', 10_000, 0],
+    [0.4, 'IN', 25_000, 1],
+    [1.2, 'MERCHANT', 3_500, 0],
+    [2.5, 'OUT', 5_013, 2, 'REFUNDED'],
+    [4, 'OUT', 15_000, 3],
+    [7, 'IN', 7_500, 4],
+    [12, 'OUT', 50_000, 0],
+    [18, 'MERCHANT', 12_000, 1],
+    [26, 'OUT', 2_066, 1, 'FAILED'],
+    [33, 'OUT', 20_000, 1],
+    [38, 'IN', 100_000, 2],
+    [45, 'OUT', 8_000, 4],
+    [61, 'OUT', 30_000, 3],
+    [70, 'IN', 12_500, 0],
+  ];
+  const own = (n: Network) => (n === 'TMONEY' ? ownT : ownF);
+  return seeds.map(([daysAgo, kind, amount, ci, status = 'COMPLETED'], i) => {
+    const created = new Date(now - daysAgo * day).getTime();
+    const c = CONTACTS[ci % CONTACTS.length];
+    let from: Network, to: Network, source: string, recipient: string;
+    if (kind === 'IN') {
+      from = c.network;
+      to = c.network === 'TMONEY' ? 'FLOOZ' : 'TMONEY';
+      source = c.msisdn;
+      recipient = own(to);
+    } else if (kind === 'MERCHANT') {
+      from = 'TMONEY';
+      to = 'FLOOZ';
+      source = ownT;
+      recipient = '+22896000' + String(100 + i);
+    } else {
+      to = c.network;
+      from = to === 'TMONEY' ? 'FLOOZ' : 'TMONEY';
+      source = own(from);
+      recipient = c.msisdn;
+    }
+    const fee = kind === 'OUT' ? computeFee(amount) : 0;
+    const events = buildEvents(status, created);
+    return {
+      id: uuid(),
+      type: kind === 'MERCHANT' ? 'MERCHANT' : 'P2P',
+      status,
+      amount,
+      fee,
+      total: amount + fee,
+      receive: amount,
+      currency: 'XOF',
+      from,
+      to,
+      sourceMsisdn: source,
+      recipientMsisdn: recipient,
+      merchant: kind === 'MERCHANT' ? SEED_MERCHANTS[ci % SEED_MERCHANTS.length] : null,
+      paymentUrl: null,
+      failureReason:
+        status === 'FAILED'
+          ? "Débit refusé par l'opérateur (solde insuffisant ou opération annulée)."
+          : status === 'REFUNDED'
+            ? "Le réseau de destination n'a pas pu créditer le bénéficiaire."
+            : null,
+      needsReview: false,
+      createdAt: new Date(created).toISOString(),
+      updatedAt: events[events.length - 1].at,
+      events,
+    } satisfies Transfer;
+  });
 }
 
 export function createMockApi(): ApiClient {
@@ -148,7 +169,8 @@ export function createMockApi(): ApiClient {
   const transfers: Transfer[] = [];
   let seededFor: string | null = null;
   const idempotency = new Map<string, Transfer>();
-  const quotes = new Map<string, Quote & { from: Network; to: Network; recipientMsisdn: string }>();
+  const quotes = new Map<string, Quote & { used?: boolean }>();
+  const usedNonces = new Set<string>();
 
   function ensureSeed() {
     if (!session || seededFor === session.phone) return;
@@ -159,35 +181,39 @@ export function createMockApi(): ApiClient {
   }
 
   function requireAuth(): Session {
-    if (!authed || !session) throw new ApiError(401, 'UNAUTHORIZED', 'Session expirée. Reconnectez-vous.');
+    if (!authed || !session) fail(401, 'UNAUTHORIZED');
     ensureSeed();
     return session;
   }
 
   function checkPin(pin: string) {
     const s = requireAuth();
-    if (pinAttempts >= 5) throw new ApiError(423, 'PIN_LOCKED', 'PIN bloqué après 5 essais. Réessayez plus tard.');
+    if (!s.pin) fail(403, 'PIN_NOT_SET');
+    if (pinAttempts >= 5) fail(423, 'PIN_LOCKED');
     if (pin !== s.pin) {
       pinAttempts++;
-      const left = 5 - pinAttempts;
-      throw new ApiError(403, 'INVALID_PIN', left > 0 ? `PIN incorrect. Il vous reste ${left} essai${left > 1 ? 's' : ''}.` : 'PIN bloqué.');
+      if (pinAttempts >= 5) fail(423, 'PIN_LOCKED');
+      fail(401, 'INVALID_PIN', { remainingAttempts: 5 - pinAttempts });
     }
     pinAttempts = 0;
   }
 
   function usedToday(): number {
     const start = new Date();
-    start.setHours(0, 0, 0, 0);
+    start.setUTCHours(0, 0, 0, 0);
+    const mine = new Set(session?.wallets.map((w) => w.msisdn));
     return transfers
-      .filter((t) => t.direction === 'OUT' && new Date(t.createdAt) >= start && t.status !== 'FAILED' && t.status !== 'REFUNDED')
-      .reduce((s, t) => s + t.amount, 0);
+      .filter((t) => mine.has(t.sourceMsisdn) && new Date(t.createdAt) >= start && t.status !== 'FAILED' && t.status !== 'REFUNDED')
+      .reduce((s, t) => s + t.total, 0);
   }
 
   function setStatus(t: Transfer, status: TransferStatus, reason?: string) {
     const at = new Date().toISOString();
+    const prev = t.status;
     t.status = status;
     t.updatedAt = at;
-    t.events = [...t.events, { status, at }];
+    t.paymentUrl = null;
+    t.events = [...(t.events ?? []), { status, from: prev, note: reason ?? null, at }];
     if (reason) t.failureReason = reason;
   }
 
@@ -215,33 +241,100 @@ export function createMockApi(): ApiClient {
     }
   }
 
+  function makeQuote(s: Session, amount: number, from: Network, to: Network, recipientMsisdn: string, merchant = false): Quote {
+    if (!Number.isInteger(amount) || amount < 100) fail(400, 'AMOUNT_TOO_LOW');
+    if (amount > LIMITS.perTransaction) fail(400, 'AMOUNT_TOO_HIGH');
+    if (usedToday() + amount + (merchant ? 0 : computeFee(amount)) > LIMITS.daily) fail(422, 'DAILY_LIMIT_EXCEEDED');
+    const recipient = normalizeMsisdn(recipientMsisdn);
+    if (!recipient) fail(400, 'VALIDATION_ERROR');
+    if (!merchant && detectNetwork(recipient) && detectNetwork(recipient) !== to) fail(400, 'NETWORK_MISMATCH');
+    void s;
+    const fee = merchant ? 0 : computeFee(amount);
+    const q: Quote = {
+      quoteId: uuid(),
+      amount,
+      fee,
+      total: amount + fee,
+      receive: amount,
+      from,
+      to,
+      recipientMsisdn: recipient,
+      currency: 'XOF',
+      expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    };
+    quotes.set(q.quoteId, q);
+    return q;
+  }
+
+  function startTransfer(s: Session, q: Quote & { used?: boolean }, sourceMsisdn: string, merchant: Transfer['merchant']): Transfer {
+    const source = normalizeMsisdn(sourceMsisdn);
+    if (!source || !s.wallets.some((w) => w.msisdn === source)) fail(400, 'SOURCE_NOT_LINKED');
+    if (source === q.recipientMsisdn) fail(400, 'SAME_NUMBER');
+    if (q.used) fail(409, 'QUOTE_ALREADY_USED');
+    if (new Date(q.expiresAt).getTime() < Date.now()) fail(410, 'QUOTE_EXPIRED');
+    q.used = true;
+    const now = new Date().toISOString();
+    const id = uuid();
+    const t: Transfer = {
+      id,
+      type: merchant ? 'MERCHANT' : 'P2P',
+      status: 'PENDING_COLLECTION',
+      amount: q.amount,
+      fee: q.fee,
+      total: q.total,
+      receive: q.receive,
+      currency: 'XOF',
+      from: detectNetwork(source) ?? q.from,
+      to: q.to,
+      sourceMsisdn: source,
+      recipientMsisdn: q.recipientMsisdn,
+      merchant,
+      // Même parcours que l'agrégateur réel : page de confirmation qui revient sur l'app.
+      paymentUrl: `${window.location.origin}/transfers/return?transferId=${id}`,
+      failureReason: null,
+      needsReview: false,
+      createdAt: now,
+      updatedAt: now,
+      events: [{ status: 'PENDING_COLLECTION', from: null, note: null, at: now }],
+    };
+    transfers.unshift(t);
+    simulate(t);
+    return t;
+  }
+
   const clone = <T,>(v: T): T => structuredClone(v);
+  const summary = (t: Transfer): Transfer => {
+    const { events: _events, ...rest } = clone(t);
+    void _events;
+    return rest;
+  };
 
   return {
     isMock: true,
 
     async requestOtp(phone) {
       await wait(500, 900);
-      if (!normalizeMsisdn(phone)) throw new ApiError(400, 'INVALID_PHONE', 'Numéro invalide.');
-      return { sent: true };
+      if (!normalizeMsisdn(phone)) fail(400, 'VALIDATION_ERROR');
+      return { sent: true, expiresIn: 300, devCode: MOCK_OTP };
     },
 
     async verifyOtp(phone, code) {
       await wait(500, 900);
       const msisdn = normalizeMsisdn(phone);
-      if (!msisdn) throw new ApiError(400, 'INVALID_PHONE', 'Numéro invalide.');
-      if (code !== MOCK_OTP) throw new ApiError(400, 'INVALID_OTP', 'Code incorrect. (Démo : 123456)');
+      if (!msisdn) fail(400, 'VALIDATION_ERROR');
+      if (code !== MOCK_OTP) fail(400, 'OTP_INVALID', { remainingAttempts: 4 });
       if (!session || session.phone !== msisdn) {
         const net = detectNetwork(msisdn) ?? 'TMONEY';
-        const other = net === 'TMONEY' ? { network: 'FLOOZ' as const, msisdn: '+22897445566' } : { network: 'TMONEY' as const, msisdn: '+22890112233' };
+        const other: Wallet =
+          net === 'TMONEY'
+            ? { id: uuid(), network: 'FLOOZ', msisdn: '+22897445566', label: 'Flooz' }
+            : { id: uuid(), network: 'TMONEY', msisdn: '+22890112233', label: 'T-Money' };
         session = {
           phone: msisdn,
           pin: null,
-          displayName: 'Kossi Agbéko',
-          wallets: [
-            { id: uuid(), network: net, msisdn, label: 'Principal' },
-            { id: uuid(), network: other.network, msisdn: other.msisdn, label: 'Secondaire' },
-          ],
+          createdAt: new Date().toISOString(),
+          wallets: [{ id: uuid(), network: net, msisdn, label: 'Principal' }, other],
+          merchants: [],
           loggedIn: true,
         };
       }
@@ -250,7 +343,8 @@ export function createMockApi(): ApiClient {
       authed = true;
       return {
         accessToken: 'mock-' + uuid(),
-        user: { id: 'u_' + session.phone.slice(-6), phone: session.phone, displayName: session.displayName, hasPin: !!session.pin },
+        expiresIn: 900,
+        user: { id: 'u_' + session.phone.slice(-6), phone: session.phone, hasPin: !!session.pin },
         needsPin: !session.pin,
       };
     },
@@ -258,9 +352,10 @@ export function createMockApi(): ApiClient {
     async setPin(pin, currentPin) {
       await wait();
       const s = requireAuth();
-      if (!/^\d{4}$/.test(pin)) throw new ApiError(400, 'INVALID_PIN_FORMAT', 'Le PIN doit contenir 4 chiffres.');
-      if (s.pin && currentPin === undefined) throw new ApiError(400, 'CURRENT_PIN_REQUIRED', 'PIN actuel requis.');
-      if (s.pin && currentPin !== undefined) checkPin(currentPin);
+      if (!/^\d{4}$/.test(pin)) fail(400, 'VALIDATION_ERROR');
+      if (s.pin && !currentPin) fail(403, 'PIN_ALREADY_SET');
+      if (s.pin && currentPin) checkPin(currentPin);
+      if (WEAK_PINS.has(pin)) fail(400, 'WEAK_PIN');
       s.pin = pin;
       saveSession(s);
     },
@@ -280,27 +375,21 @@ export function createMockApi(): ApiClient {
       }
     },
 
-    async me(): Promise<Me> {
+    async me() {
       await wait();
       const s = requireAuth();
-      return {
-        id: 'u_' + s.phone.slice(-6),
-        phone: s.phone,
-        displayName: s.displayName,
-        hasPin: !!s.pin,
-        wallets: clone(s.wallets),
-        limits: { ...LIMITS, usedToday: usedToday() },
-      };
+      return { id: 'u_' + s.phone.slice(-6), phone: s.phone, hasPin: !!s.pin, createdAt: s.createdAt, wallets: clone(s.wallets) };
     },
 
     async addWallet({ network, msisdn, label }) {
       await wait();
       const s = requireAuth();
       const n = normalizeMsisdn(msisdn);
-      if (!n) throw new ApiError(400, 'INVALID_PHONE', 'Numéro invalide.');
-      if (s.wallets.some((w) => w.msisdn === n && w.network === network))
-        throw new ApiError(409, 'WALLET_EXISTS', 'Ce numéro est déjà lié.');
-      const w: Wallet = { id: uuid(), network, msisdn: n, label: label || 'Mon numéro' };
+      if (!n) fail(400, 'VALIDATION_ERROR');
+      if (detectNetwork(n) !== network) fail(400, 'NETWORK_MISMATCH');
+      if (s.wallets.some((w) => w.msisdn === n)) fail(409, 'WALLET_EXISTS');
+      if (s.wallets.length >= 5) fail(400, 'TOO_MANY_WALLETS');
+      const w: Wallet = { id: uuid(), network, msisdn: n, label: label || (network === 'TMONEY' ? 'T-Money' : 'Flooz') };
       s.wallets.push(w);
       saveSession(s);
       return clone(w);
@@ -316,122 +405,95 @@ export function createMockApi(): ApiClient {
     async recentContacts() {
       await wait();
       requireAuth();
-      return clone(CONTACTS);
+      return CONTACTS.map((c, i) => ({ ...c, lastAt: new Date(Date.now() - i * 86_400_000).toISOString(), count: 5 - i }));
     },
 
     async quote({ amount, from, to, recipientMsisdn }) {
       await wait(200, 450);
-      requireAuth();
-      if (!Number.isInteger(amount) || amount < 100) throw new ApiError(400, 'AMOUNT_TOO_LOW', 'Montant minimum : 100 FCFA.');
-      if (amount > LIMITS.perTransaction) throw new ApiError(400, 'LIMIT_EXCEEDED', 'Plafond par transaction dépassé.');
-      const fee = computeFee(amount);
-      const q: Quote = {
-        quoteId: 'q_' + uuid(),
-        amount,
-        fee,
-        total: amount + fee,
-        receive: amount,
-        expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
-      };
-      quotes.set(q.quoteId, { ...q, from, to, recipientMsisdn });
-      return clone(q);
+      return clone(makeQuote(requireAuth(), amount, from, to, recipientMsisdn));
     },
 
     async createTransfer({ quoteId, sourceMsisdn, pin }, key) {
       await wait(500, 900);
+      if (!key) fail(400, 'IDEMPOTENCY_KEY_REQUIRED');
       const existing = idempotency.get(key);
       if (existing) return clone(existing);
+      const s = requireAuth();
       checkPin(pin);
       const q = quotes.get(quoteId);
-      if (!q || new Date(q.expiresAt).getTime() < Date.now())
-        throw new ApiError(410, 'QUOTE_EXPIRED', 'Le devis a expiré. Veuillez recommencer.');
-      if (usedToday() + q.amount > LIMITS.daily) throw new ApiError(400, 'DAILY_LIMIT', 'Plafond journalier atteint.');
-      const now = new Date().toISOString();
-      const contact = CONTACTS.find((c) => c.msisdn === q.recipientMsisdn);
-      const t: Transfer = {
-        id: 't_' + uuid(),
-        reference: ref(),
-        status: 'PENDING_COLLECTION',
-        kind: 'TRANSFER',
-        direction: 'OUT',
-        amount: q.amount,
-        fee: q.fee,
-        total: q.total,
-        receive: q.receive,
-        from: q.from,
-        to: q.to,
-        sourceMsisdn,
-        recipientMsisdn: q.recipientMsisdn,
-        counterpartyName: contact?.name ?? null,
-        failureReason: null,
-        createdAt: now,
-        updatedAt: now,
-        events: [{ status: 'PENDING_COLLECTION', at: now }],
-      };
-      quotes.delete(quoteId);
-      transfers.unshift(t);
+      if (!q) fail(410, 'QUOTE_EXPIRED');
+      const t = startTransfer(s, q, sourceMsisdn, null);
       idempotency.set(key, t);
-      simulate(t);
       return clone(t);
     },
 
-    async listTransfers(cursor) {
+    async listTransfers(cursor, limit = 20) {
       await wait(350, 800);
       requireAuth();
       const start = cursor ? parseInt(cursor, 10) : 0;
-      const items = transfers.slice(start, start + PAGE_SIZE);
-      const next = start + PAGE_SIZE < transfers.length ? String(start + PAGE_SIZE) : null;
-      return { items: clone(items), nextCursor: next };
+      const items = transfers.slice(start, start + limit).map(summary);
+      return { items, nextCursor: start + limit < transfers.length ? String(start + limit) : null };
     },
 
     async getTransfer(id) {
       await wait(120, 260);
       requireAuth();
       const t = transfers.find((x) => x.id === id);
-      if (!t) throw new ApiError(404, 'NOT_FOUND', 'Transfert introuvable.');
+      if (!t) fail(404, 'NOT_FOUND');
       return clone(t);
     },
 
-    async merchantQr() {
+    async listMerchants() {
       await wait();
-      const s = requireAuth();
-      const id = 'M-' + s.phone.slice(-4);
-      const name = `${s.displayName.split(' ')[0]} Shop`;
-      return { merchantId: id, name, payload: `virachap://pay?m=${id}&n=${encodeURIComponent(name)}` };
+      return clone(requireAuth().merchants);
     },
 
-    async merchantPay({ merchantCode, amount, sourceMsisdn, pin }, key) {
+    async createMerchant({ name, network, msisdn }) {
+      await wait();
+      const s = requireAuth();
+      const n = normalizeMsisdn(msisdn);
+      if (!n || name.trim().length < 2) fail(400, 'VALIDATION_ERROR');
+      if (detectNetwork(n) !== network) fail(400, 'NETWORK_MISMATCH');
+      const m: Merchant = { id: uuid(), name: name.trim(), network, msisdn: n, active: true };
+      s.merchants.push(m);
+      saveSession(s);
+      return clone(m);
+    },
+
+    async merchantQr({ amount, ttl = 300, merchantId } = {}) {
+      await wait();
+      const s = requireAuth();
+      const m = s.merchants.find((x) => (merchantId ? x.id === merchantId : x.active));
+      if (!m) fail(404, 'MERCHANT_NOT_FOUND');
+      const e = Math.floor(Date.now() / 1000) + ttl;
+      const nonce = uuid().replace(/-/g, '').slice(0, 22);
+      const qr = buildUnsignedQr({ m: m.id, ...(amount ? { a: amount } : {}), e, n: nonce });
+      return { qr, merchant: { id: m.id, name: m.name }, amount: amount ?? null, expiresAt: new Date(e * 1000).toISOString(), nonce };
+    },
+
+    async merchantPay({ qr, amount, sourceMsisdn, pin }, key) {
       await wait(600, 1000);
       const existing = idempotency.get(key);
       if (existing) return clone(existing);
+      const s = requireAuth();
       checkPin(pin);
-      if (!/^M-\d{4}$/.test(merchantCode)) throw new ApiError(404, 'MERCHANT_NOT_FOUND', 'Code marchand inconnu.');
-      const now = new Date().toISOString();
-      const net = detectNetwork(sourceMsisdn) ?? 'TMONEY';
-      const t: Transfer = {
-        id: 't_' + uuid(),
-        reference: ref(),
-        status: 'COMPLETED',
-        kind: 'MERCHANT',
-        direction: 'OUT',
-        amount,
-        fee: 0,
-        total: amount,
-        receive: amount,
-        from: net,
-        to: net,
-        sourceMsisdn,
-        recipientMsisdn: merchantCode,
-        counterpartyName: MERCHANTS[merchantCode] ?? `Marchand ${merchantCode}`,
-        failureReason: null,
-        createdAt: now,
-        updatedAt: now,
-        events: buildEvents('COMPLETED', Date.now() - 3000),
-      };
-      transfers.unshift(t);
+      const p = parseMerchantQr(qr);
+      if (!p) fail(400, 'QR_INVALID');
+      if (p.expiresAt.getTime() < Date.now()) fail(400, 'QR_EXPIRED');
+      if (p.amount !== undefined && amount !== undefined && amount !== p.amount) fail(400, 'AMOUNT_MISMATCH');
+      const value = p.amount ?? amount;
+      if (value === undefined) fail(400, 'AMOUNT_REQUIRED');
+      const m = s.merchants.find((x) => x.id === p.merchantId);
+      if (!m) fail(404, 'MERCHANT_NOT_FOUND');
+      const nonce = qr.split('.')[1];
+      if (usedNonces.has(nonce)) fail(409, 'QR_ALREADY_USED');
+      const from = detectNetwork(sourceMsisdn);
+      if (!from) fail(400, 'NETWORK_UNKNOWN');
+      const q = makeQuote(s, value, from, m.network, m.msisdn, true);
+      const t = startTransfer(s, q, sourceMsisdn, { id: m.id, name: m.name });
+      usedNonces.add(nonce);
       idempotency.set(key, t);
       return clone(t);
     },
   };
 }
-

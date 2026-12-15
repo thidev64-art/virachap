@@ -22,8 +22,8 @@ export interface TimelineStep {
 }
 
 /** Construit les étapes affichées (Débit → Reçu → Envoi → Terminé, ou variante échec/remboursement). */
-export function buildTimeline(t: Pick<Transfer, 'status' | 'events' | 'from' | 'to'>): TimelineStep[] {
-  const at = (s: TransferStatus) => t.events.find((e) => e.status === s)?.at;
+export function buildTimeline(t: Pick<Transfer, 'status' | 'from' | 'to'> & { events?: Transfer['events'] }): TimelineStep[] {
+  const at = (s: TransferStatus) => (t.events ?? []).find((e) => e.status === s)?.at;
   const from = NETWORK_META[t.from].label;
   const to = NETWORK_META[t.to].label;
 

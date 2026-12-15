@@ -1,9 +1,12 @@
+import { ACCESS_TOKEN_CODES, messageForCode } from './errors';
 import {
   ApiError,
   type ApiClient,
   type Contact,
   type Me,
+  type Merchant,
   type MerchantQr,
+  type OtpRequestResponse,
   type Page,
   type Quote,
   type Transfer,
@@ -11,77 +14,124 @@ import {
   type Wallet,
 } from './types';
 
+export interface HttpApiOptions {
+  /** Appelé quand la session ne peut plus être rafraîchie (cookie absent, révoqué…). */
+  onSessionEnded?: () => void;
+}
+
+export interface HttpApi extends ApiClient {
+  /** Dev uniquement : invalide le jeton d'accès pour tester le refresh. */
+  debugExpireAccessToken(): void;
+}
+
+/** Routes /auth qui ne doivent jamais déclencher de refresh automatique. */
+const NO_REFRESH_PATHS = ['/auth/otp/request', '/auth/otp/verify', '/auth/refresh', '/auth/logout'];
+
+async function toApiError(res: Response): Promise<ApiError> {
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    body = undefined;
+  }
+  const err = (body as { error?: { code?: string; message?: string; details?: Record<string, unknown> } } | undefined)?.error;
+  const code = err?.code ?? `HTTP_${res.status}`;
+  return new ApiError(res.status, code, messageForCode(code, err?.details, err?.message), err?.details);
+}
+
 /**
- * Client HTTP réel. Access token gardé en mémoire uniquement ;
- * refresh token en cookie httpOnly (credentials: 'include').
+ * Client HTTP réel.
+ * - Jeton d'accès en mémoire uniquement ; refresh token dans le cookie httpOnly `vc_refresh`
+ *   (Path=/v1/auth) → toutes les requêtes partent avec `credentials: 'include'`.
+ * - Refresh « single-flight » : un seul POST /auth/refresh à la fois (l'API révoque toute la
+ *   famille de jetons si un refresh token est réutilisé).
+ * - `baseUrl` vide = même origine (proxy Vite `/v1` en dev).
  */
-export function createHttpApi(baseUrl: string): ApiClient {
+export function createHttpApi(baseUrl: string, opts: HttpApiOptions = {}): HttpApi {
   const root = baseUrl.replace(/\/+$/, '') + '/v1';
   let accessToken: string | null = null;
   let refreshing: Promise<boolean> | null = null;
 
-  async function raw(path: string, init: RequestInit = {}, headers: Record<string, string> = {}): Promise<Response> {
+  function send(path: string, init: { method: string; body?: unknown }, headers: Record<string, string> = {}): Promise<Response> {
     const h: Record<string, string> = { Accept: 'application/json', ...headers };
     if (init.body !== undefined) h['Content-Type'] = 'application/json';
     if (accessToken) h.Authorization = `Bearer ${accessToken}`;
-    return fetch(root + path, { ...init, headers: h, credentials: 'include' });
+    return fetch(root + path, {
+      method: init.method,
+      headers: h,
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      credentials: 'include',
+    });
   }
 
-  async function parse<T>(res: Response): Promise<T> {
-    if (res.status === 204) return undefined as T;
-    const text = await res.text();
-    const data: unknown = text ? JSON.parse(text) : undefined;
-    if (!res.ok) {
-      const body = (data ?? {}) as Partial<{ code: string; message: string; error: string }>;
-      throw new ApiError(res.status, body.code ?? body.error ?? `HTTP_${res.status}`, body.message ?? 'Une erreur est survenue.');
-    }
-    return data as T;
-  }
-
-  async function doRefresh(): Promise<boolean> {
-    refreshing ??= (async () => {
+  function refresh(): Promise<boolean> {
+    if (refreshing) return refreshing;
+    refreshing = (async () => {
       try {
-        const res = await raw('/auth/refresh', { method: 'POST', body: '{}' });
+        const res = await send('/auth/refresh', { method: 'POST', body: {} });
         if (!res.ok) {
           accessToken = null;
           return false;
         }
-        const data = (await res.json()) as { accessToken?: string };
-        accessToken = data.accessToken ?? null;
-        return !!accessToken;
+        const data = (await res.json()) as { accessToken: string };
+        accessToken = data.accessToken;
+        return true;
       } catch {
         return false;
       } finally {
-        queueMicrotask(() => (refreshing = null));
+        refreshing = null;
       }
     })();
     return refreshing;
   }
 
   async function request<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
-    const init: RequestInit = { method, body: body === undefined ? undefined : JSON.stringify(body) };
+    // Ne jamais partir avec un jeton en cours de remplacement.
+    if (refreshing) await refreshing;
+    const tokenUsed = accessToken;
     let res: Response;
     try {
-      res = await raw(path, init, headers);
+      res = await send(path, { method, body }, headers);
     } catch {
-      throw new ApiError(0, 'NETWORK', 'Connexion impossible. Vérifiez votre réseau.');
+      throw new ApiError(0, 'NETWORK', messageForCode('NETWORK'));
     }
-    if (res.status === 401 && !path.startsWith('/auth/')) {
-      if (await doRefresh()) res = await raw(path, init, headers);
+
+    if (res.status === 401 && !NO_REFRESH_PATHS.includes(path)) {
+      const err = await toApiError(res);
+      // INVALID_PIN est aussi un 401 : on ne rafraîchit que pour un jeton d'accès expiré/absent.
+      if (!ACCESS_TOKEN_CODES.has(err.code)) throw err;
+      const ok = accessToken && accessToken !== tokenUsed ? true : await refresh();
+      if (!ok) {
+        opts.onSessionEnded?.();
+        throw err;
+      }
+      try {
+        res = await send(path, { method, body }, headers);
+      } catch {
+        throw new ApiError(0, 'NETWORK', messageForCode('NETWORK'));
+      }
     }
-    return parse<T>(res);
+
+    if (!res.ok) throw await toApiError(res);
+    if (res.status === 204) return undefined as T;
+    return (await res.json()) as T;
   }
 
   return {
     isMock: false,
-    requestOtp: (phone) => request('POST', '/auth/otp/request', { phone }),
+    debugExpireAccessToken() {
+      if (accessToken) accessToken = accessToken.slice(0, -4) + 'xxxx';
+    },
+    requestOtp: (phone) => request<OtpRequestResponse>('POST', '/auth/otp/request', { phone }),
     async verifyOtp(phone, code) {
       const r = await request<VerifyOtpResponse>('POST', '/auth/otp/verify', { phone, code });
       accessToken = r.accessToken;
       return r;
     },
-    setPin: (pin, currentPin) => request('POST', '/auth/pin', currentPin ? { pin, currentPin } : { pin }),
-    refresh: doRefresh,
+    async setPin(pin, currentPin) {
+      await request('POST', '/auth/pin', currentPin ? { pin, currentPin } : { pin });
+    },
+    refresh,
     async logout() {
       try {
         await request('POST', '/auth/logout', {});
@@ -90,18 +140,33 @@ export function createHttpApi(baseUrl: string): ApiClient {
       }
     },
     me: () => request<Me>('GET', '/me'),
-    addWallet: (input) => request<Wallet>('POST', '/wallets', input),
-    removeWallet: (id) => request<void>('DELETE', `/wallets/${encodeURIComponent(id)}`),
+    addWallet: (input) => request<Wallet>('POST', '/wallets', input.label ? input : { network: input.network, msisdn: input.msisdn }),
+    async removeWallet(id) {
+      await request('DELETE', `/wallets/${encodeURIComponent(id)}`);
+    },
     async recentContacts() {
-      const r = await request<Contact[] | { items: Contact[] }>('GET', '/contacts/recent');
-      return Array.isArray(r) ? r : r.items;
+      return (await request<{ contacts: Contact[] }>('GET', '/contacts/recent')).contacts;
     },
     quote: (input) => request<Quote>('POST', '/quotes', input),
     createTransfer: (input, key) => request<Transfer>('POST', '/transfers', input, { 'Idempotency-Key': key }),
-    listTransfers: (cursor) =>
-      request<Page<Transfer>>('GET', `/transfers${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
+    listTransfers(cursor, limit = 20) {
+      const q = new URLSearchParams({ limit: String(limit) });
+      if (cursor) q.set('cursor', cursor);
+      return request<Page<Transfer>>('GET', `/transfers?${q}`);
+    },
     getTransfer: (id) => request<Transfer>('GET', `/transfers/${encodeURIComponent(id)}`),
-    merchantQr: () => request<MerchantQr>('GET', '/merchant/qr'),
+    async listMerchants() {
+      return (await request<{ merchants: Merchant[] }>('GET', '/merchant')).merchants;
+    },
+    createMerchant: (input) => request<Merchant>('POST', '/merchant', input),
+    merchantQr(input = {}) {
+      const q = new URLSearchParams();
+      if (input.amount) q.set('amount', String(input.amount));
+      if (input.ttl) q.set('ttl', String(input.ttl));
+      if (input.merchantId) q.set('merchantId', input.merchantId);
+      const qs = q.toString();
+      return request<MerchantQr>('GET', `/merchant/qr${qs ? `?${qs}` : ''}`);
+    },
     merchantPay: (input, key) => request<Transfer>('POST', '/merchant/pay', input, { 'Idempotency-Key': key }),
   };
 }

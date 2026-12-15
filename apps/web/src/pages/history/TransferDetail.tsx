@@ -1,45 +1,55 @@
 import { useEffect, useState } from 'react';
-import { Copy, Share2 } from 'lucide-react';
+import { Copy, ExternalLink, Share2, ShieldAlert } from 'lucide-react';
 import { api, isTerminal, type Transfer } from '../../api';
 import { AmountDisplay, Badge, Button, NetworkBadge, StatusTimeline, useToast } from '../../design-system';
-import { counterpartyLabel } from '../../design-system/components/TransactionRow';
 import { formatAmount, formatDateTime, formatPhone } from '../../lib/format';
 import { STATUS_META, buildTimeline } from '../../lib/status';
+import { counterpartyLabel, directionOf, shortRef } from '../../lib/transfer';
+import { useMyNumbers } from '../../state/auth';
 import s from './history.module.css';
 
 /** Contenu de la feuille de détail : montant, statut, chronologie, référence. */
 export function TransferDetail({ transfer: initial }: { transfer: Transfer }) {
   const [t, setT] = useState(initial);
   const toast = useToast();
+  const mine = useMyNumbers();
 
-  // Rafraîchit si le transfert est encore en cours
+  // La liste ne contient pas les événements : on charge le détail, puis on suit s'il est en cours.
   useEffect(() => {
     setT(initial);
-    if (isTerminal(initial.status)) return;
-    const id = window.setInterval(async () => {
+    let alive = true;
+    let timer: number | undefined;
+    const load = async () => {
       try {
         const next = await api.getTransfer(initial.id);
+        if (!alive) return;
         setT(next);
-        if (isTerminal(next.status)) window.clearInterval(id);
+        if (!isTerminal(next.status)) timer = window.setTimeout(load, 1500);
       } catch {
-        /* ignore */
+        /* garde la version de la liste */
       }
-    }, 1500);
-    return () => window.clearInterval(id);
+    };
+    load();
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
   }, [initial]);
 
   const status = STATUS_META[t.status];
-  const isIn = t.direction === 'IN';
+  const isIn = directionOf(t, mine) === 'IN';
+  const who = counterpartyLabel(t, mine);
+  const ref = shortRef(t);
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(t.reference);
+      await navigator.clipboard.writeText(t.id);
       toast.show('Référence copiée', 'success');
     } catch {
-      toast.show(t.reference);
+      toast.show(t.id);
     }
   };
   const share = async () => {
-    const text = `ViraChap — ${formatAmount(t.amount)} ${isIn ? 'reçus de' : 'envoyés à'} ${counterpartyLabel(t)}. Réf. ${t.reference}`;
+    const text = `ViraChap — ${formatAmount(t.amount)} ${isIn ? 'reçus de' : 'envoyés à'} ${who}. Réf. ${ref}`;
     if (navigator.share) await navigator.share({ title: 'Reçu ViraChap', text }).catch(() => {});
     else {
       await navigator.clipboard?.writeText(text).catch(() => {});
@@ -51,23 +61,29 @@ export function TransferDetail({ transfer: initial }: { transfer: Transfer }) {
     <div className={s.detail}>
       <div className={s.detailHead}>
         <Badge tone={status.tone}>{status.label}</Badge>
-        <AmountDisplay amount={isIn ? t.amount : t.amount} size="lg" />
+        <AmountDisplay amount={t.amount} size="lg" />
         <p className={s.detailWho}>
-          {t.kind === 'MERCHANT' ? 'Paiement à ' : isIn ? 'Reçu de ' : 'Envoyé à '}
-          <b>{counterpartyLabel(t)}</b>
+          {t.type === 'MERCHANT' ? 'Paiement à ' : isIn ? 'Reçu de ' : 'Envoyé à '}
+          <b>{who}</b>
         </p>
         <div className={s.route}>
           <NetworkBadge network={t.from} variant="soft" size="sm" />
-          {t.kind !== 'MERCHANT' && (
-            <>
-              <span aria-hidden>→</span>
-              <NetworkBadge network={t.to} variant="soft" size="sm" />
-            </>
-          )}
+          <span aria-hidden>→</span>
+          <NetworkBadge network={t.to} variant="soft" size="sm" />
         </div>
       </div>
 
+      {t.needsReview && (
+        <p className={s.reason}>
+          <ShieldAlert aria-hidden className={s.inlineIcon} /> Opération en vérification manuelle par notre équipe. Aucune action n’est requise de votre part.
+        </p>
+      )}
       {t.failureReason && <p className={s.reason}>{t.failureReason}</p>}
+      {t.status === 'PENDING_COLLECTION' && t.paymentUrl && (
+        <Button variant="accent" block icon={<ExternalLink />} onClick={() => window.open(t.paymentUrl!, '_blank', 'noopener')}>
+          Confirmer le paiement
+        </Button>
+      )}
 
       <div className={s.card}>
         <StatusTimeline steps={buildTimeline(t)} />
@@ -78,25 +94,25 @@ export function TransferDetail({ transfer: initial }: { transfer: Transfer }) {
           <dt>Montant</dt>
           <dd>{formatAmount(t.amount)}</dd>
         </div>
-        {t.direction === 'OUT' && (
-          <div>
-            <dt>Frais</dt>
-            <dd>{formatAmount(t.fee)}</dd>
-          </div>
-        )}
-        {t.direction === 'OUT' && (
-          <div>
-            <dt>Total débité</dt>
-            <dd>{formatAmount(t.total)}</dd>
-          </div>
+        {!isIn && (
+          <>
+            <div>
+              <dt>Frais</dt>
+              <dd>{formatAmount(t.fee)}</dd>
+            </div>
+            <div>
+              <dt>Total débité</dt>
+              <dd>{formatAmount(t.total)}</dd>
+            </div>
+          </>
         )}
         <div>
           <dt>{isIn ? 'Expéditeur' : 'Depuis'}</dt>
           <dd>{formatPhone(t.sourceMsisdn)}</dd>
         </div>
         <div>
-          <dt>{t.kind === 'MERCHANT' ? 'Code marchand' : 'Bénéficiaire'}</dt>
-          <dd>{t.recipientMsisdn.startsWith('+') ? formatPhone(t.recipientMsisdn) : t.recipientMsisdn}</dd>
+          <dt>{t.type === 'MERCHANT' ? 'Marchand' : 'Bénéficiaire'}</dt>
+          <dd>{t.merchant ? t.merchant.name : formatPhone(t.recipientMsisdn)}</dd>
         </div>
         <div>
           <dt>Date</dt>
@@ -105,8 +121,8 @@ export function TransferDetail({ transfer: initial }: { transfer: Transfer }) {
         <div>
           <dt>Référence</dt>
           <dd>
-            <button type="button" className={s.ref} onClick={copy} aria-label={`Copier la référence ${t.reference}`}>
-              {t.reference} <Copy aria-hidden />
+            <button type="button" className={s.ref} onClick={copy} aria-label={`Copier la référence ${ref}`}>
+              {ref} <Copy aria-hidden />
             </button>
           </dd>
         </div>

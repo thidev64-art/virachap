@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useAsync } from '../../lib/hooks';
+import { LIMITS } from '../../lib/transfer';
 import { useNavigate } from 'react-router';
 import { KeyRound, LogOut, Monitor, Moon, Palette, Plus, Store, Sun, Trash2 } from 'lucide-react';
 import { api, errorMessage, USE_MOCK, type Wallet } from '../../api';
@@ -21,7 +23,7 @@ import {
 import { formatAmount, formatPhone } from '../../lib/format';
 import { detectNetwork, NETWORK_META, normalizeMsisdn, type Network } from '../../lib/network';
 import { getThemePreference, setThemePreference, type ThemePreference } from '../../lib/theme';
-import { useAuth } from '../../state/auth';
+import { useAuth, useMyNumbers } from '../../state/auth';
 import s from './profile.module.css';
 
 function AddWalletSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -86,15 +88,24 @@ export function Profile() {
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Wallet | null>(null);
   const [busy, setBusy] = useState(false);
-  const limits = me?.limits;
+  const mine = useMyNumbers();
+  const recent = useAsync(() => api.listTransfers(null, 50), []);
+  const usedToday = useMemo(() => {
+    const start = new Date();
+    start.setUTCHours(0, 0, 0, 0); // journée Africa/Lome = UTC
+    return (recent.data?.items ?? [])
+      .filter((t) => mine.has(t.sourceMsisdn) && new Date(t.createdAt) >= start && t.status !== 'FAILED' && t.status !== 'REFUNDED')
+      .reduce((sum, t) => sum + t.total, 0);
+  }, [recent.data, mine]);
+  const limits = { ...LIMITS, usedToday };
   const used = limits ? Math.min(100, (limits.usedToday / limits.daily) * 100) : 0;
 
   return (
     <Page largeTitle="Profil">
       <div className={s.identity}>
-        <Avatar name={me?.displayName || 'Moi'} size={64} ring />
+        <Avatar name={me?.phone ?? 'Moi'} size={64} ring />
         <div>
-          <p className={s.name}>{me?.displayName ?? '—'}</p>
+          <p className={s.name}>Mon compte</p>
           <p className={s.phone}>{me ? formatPhone(me.phone) : ''}</p>
         </div>
         {USE_MOCK && <Badge tone="accent">Démo</Badge>}

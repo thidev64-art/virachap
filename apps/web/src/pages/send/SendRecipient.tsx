@@ -14,7 +14,7 @@ import {
   SectionHeader,
   SkeletonRow,
 } from '../../design-system';
-import { formatPhone, maskPhone } from '../../lib/format';
+import { formatPhone, formatRelativeDate, maskPhone } from '../../lib/format';
 import { useAsync } from '../../lib/hooks';
 import { NETWORK_META, PREFIXES_CONFIRMED, detectNetwork, normalizeMsisdn, otherNetwork, toLocalDigits } from '../../lib/network';
 import { useAuth } from '../../state/auth';
@@ -141,11 +141,11 @@ export function SendRecipient() {
             : filtered.map((c) => (
                 <ListItem
                   key={c.msisdn}
-                  leading={<Avatar name={c.name ?? c.msisdn} network={c.network} />}
-                  title={c.name ?? formatPhone(c.msisdn)}
-                  subtitle={formatPhone(c.msisdn)}
+                  leading={<Avatar name={c.msisdn} network={c.network} />}
+                  title={formatPhone(c.msisdn)}
+                  subtitle={`${c.count} envoi${c.count > 1 ? 's' : ''} · ${formatRelativeDate(c.lastAt)}`}
                   trailing={<NetworkBadge network={c.network} size="sm" variant="soft" />}
-                  onClick={() => pick(c.msisdn, c.name, c.network)}
+                  onClick={() => pick(c.msisdn, null, c.network)}
                 />
               ))}
       </ListGroup>

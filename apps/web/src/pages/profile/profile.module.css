@@ -26,3 +26,11 @@
 .amountBtn span { color: #fff; }
 .keypadWrap { display: flex; flex-direction: column; gap: var(--s-3); margin-top: var(--s-4); }
 .shareBtn { margin-top: var(--s-5); }
+.createMerchant { display: flex; flex-direction: column; gap: var(--s-4); }
+.merchantIntro { display: flex; gap: var(--s-3); align-items: center; padding: var(--s-4); border-radius: var(--r-lg); background: var(--c-surface); box-shadow: var(--sh-1); font-size: var(--fs-sm); color: var(--c-text-2); }
+.merchantIntro .ico { flex: none; background: var(--c-accent); color: var(--c-on-accent); }
+.radio { width: 20px; height: 20px; accent-color: var(--vc-ink-900); }
+.qrTimer { font-size: var(--fs-sm); color: rgba(255, 255, 255, 0.7); font-variant-numeric: tabular-nums; }
+.qrError { font-size: var(--fs-sm); color: #ff8a8d; text-align: center; }
+.merchantActions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin-top: var(--s-5); }
+.merchantActions > * { min-width: 0; padding-inline: var(--s-3); }
