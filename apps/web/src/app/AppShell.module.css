@@ -1,0 +1,20 @@
+.app {
+  position: relative;
+  width: 100%;
+  max-width: var(--app-max);
+  min-height: 100dvh;
+  margin: 0 auto;
+  background: var(--c-bg);
+}
+@media (min-width: 600px) {
+  .app { box-shadow: 0 0 0 1px var(--c-border), 0 30px 80px rgba(14, 15, 12, 0.12); }
+}
+.route {
+  min-height: 100dvh;
+  animation: enter var(--dur-4) var(--ease-out) both;
+}
+.app[data-tabbar] .route { padding-bottom: calc(var(--tabbar-h) + 40px + var(--safe-bottom)); }
+@keyframes enter {
+  from { opacity: 0; transform: translateY(10px); }
+}
+.app[data-tabbar] { --footer-offset: calc(var(--tabbar-h) + 18px + var(--safe-bottom)); }

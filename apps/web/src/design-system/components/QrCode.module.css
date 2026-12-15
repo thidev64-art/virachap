@@ -1,0 +1,18 @@
+.qr { position: relative; display: grid; place-items: center; }
+.svg, .svg svg { width: 100%; height: 100%; }
+.logo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--vc-lime-400);
+  color: var(--vc-ink-900);
+  font-weight: var(--fw-heavy);
+  font-size: 22px;
+  box-shadow: 0 0 0 5px #fff;
+}

@@ -1,0 +1,51 @@
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  min-height: var(--tap);
+  border-radius: var(--r-pill);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    transform var(--dur-2) var(--ease-spring),
+    background-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    opacity var(--dur-2);
+}
+.btn:active:not(:disabled) { transform: scale(0.96); }
+.btn:disabled:not(.loading) { opacity: 0.38; }
+.block { display: flex; width: 100%; }
+.content { display: inline-flex; align-items: center; gap: var(--s-2); transition: opacity var(--dur-2); }
+.icon { display: inline-flex; }
+.icon svg { width: 1.2em; height: 1.2em; }
+
+.sm { min-height: 36px; padding: 0 var(--s-4); font-size: var(--fs-sm); }
+.md { min-height: 48px; padding: 0 var(--s-6); font-size: var(--fs-md); }
+.lg { min-height: 60px; padding: 0 var(--s-8); font-size: var(--fs-lg); border-radius: var(--r-pill); }
+
+.primary { background: var(--c-primary); color: var(--c-on-primary); box-shadow: var(--sh-2); }
+.primary:hover:not(:disabled) { box-shadow: var(--sh-3); }
+.accent { background: var(--c-accent); color: var(--c-on-accent); }
+.secondary { background: var(--c-surface); color: var(--c-text); box-shadow: inset 0 0 0 1px var(--c-border), var(--sh-1); }
+.ghost { background: transparent; color: var(--c-text); }
+.ghost:hover:not(:disabled) { background: var(--c-surface-3); }
+.pill { background: var(--c-surface-3); color: var(--c-text); }
+.pill:hover:not(:disabled) { background: var(--c-border-strong); }
+.danger { background: var(--c-danger-soft); color: var(--c-danger); }
+
+.loading .content { opacity: 0; }
+.spinner {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2.5px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 700ms linear infinite;
+}
+.standalone { position: static; display: inline-block; color: var(--c-text-2); }
+@keyframes spin { to { transform: rotate(360deg); } }

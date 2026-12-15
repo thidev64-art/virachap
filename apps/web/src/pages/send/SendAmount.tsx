@@ -1,0 +1,216 @@
+import { useEffect, useRef, useState } from 'react';
+import { Navigate, useNavigate } from 'react-router';
+import { ArrowRight, ChevronRight, Lock } from 'lucide-react';
+import { api, ApiError, errorMessage, type Quote } from '../../api';
+import { Page } from '../../app/Page';
+import { AmountDisplay, Avatar, Button, NetworkBadge, NumericKeypad, PinPad, Sheet, Skeleton } from '../../design-system';
+import { cx } from '../../lib/cx';
+import { formatAmount, formatNumber, formatPhone, maskPhone } from '../../lib/format';
+import { haptic } from '../../lib/haptics';
+import { useDebounced } from '../../lib/hooks';
+import { uuid } from '../../lib/id';
+import { applyAmountKey } from '../../lib/keypad';
+import { NETWORK_META, normalizeMsisdn, otherNetwork } from '../../lib/network';
+import { useAuth } from '../../state/auth';
+import { useSendFlow } from '../../state/sendFlow';
+import { SourcePicker } from './SourcePicker';
+import { useSource } from './useSource';
+import s from './send.module.css';
+
+const MIN = 100;
+const CHIPS = [1000, 5000, 10000, 25000];
+
+export function SendAmount() {
+  const navigate = useNavigate();
+  const { me } = useAuth();
+  const { draft, update } = useSendFlow();
+  const from = draft.from;
+  const to = otherNetwork(from);
+  const { source, options } = useSource(from);
+  const recipient = normalizeMsisdn(draft.recipient);
+  const max = Math.min(me?.limits?.perTransaction ?? 500_000, Math.max(0, (me?.limits?.daily ?? Infinity) - (me?.limits?.usedToday ?? 0)));
+
+  const amount = parseInt(draft.amount || '0', 10);
+  const debounced = useDebounced(amount, 350);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [quoting, setQuoting] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [rejected, setRejected] = useState(0);
+  const [picker, setPicker] = useState(false);
+  const [sheet, setSheet] = useState<null | 'recap' | 'pin'>(null);
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const idemKey = useRef<string>(uuid());
+
+  useEffect(() => {
+    if (!recipient || debounced < MIN || debounced > max) {
+      setQuote(null);
+      setQuoteError(null);
+      return;
+    }
+    let alive = true;
+    setQuoting(true);
+    api
+      .quote({ amount: debounced, from, to, recipientMsisdn: recipient })
+      .then((q) => alive && (setQuote(q), setQuoteError(null)))
+      .catch((e) => alive && (setQuote(null), setQuoteError(errorMessage(e))))
+      .finally(() => alive && setQuoting(false));
+    return () => {
+      alive = false;
+    };
+  }, [debounced, from, to, recipient, max]);
+
+  if (!recipient) return <Navigate to="/envoyer" replace />;
+
+  const fresh = quote && quote.amount === amount && new Date(quote.expiresAt).getTime() > Date.now() + 10_000;
+  const tooLow = amount > 0 && amount < MIN;
+  const tooHigh = amount > max;
+  const canContinue = !!fresh && !!source && !tooLow && !tooHigh;
+  const name = draft.recipientName;
+
+  const onKey = (k: Parameters<typeof applyAmountKey>[1]) => {
+    const r = applyAmountKey(draft.amount, k, { maxDigits: 7 });
+    if (!r.accepted && k !== 'back' && k !== 'clear') {
+      haptic('warning');
+      setRejected((n) => n + 1);
+    }
+    update({ amount: r.value });
+  };
+
+  const openRecap = () => {
+    idemKey.current = uuid();
+    setPinError(null);
+    setSheet('recap');
+  };
+
+  const confirm = async (pin: string): Promise<boolean | void> => {
+    if (!quote || !source) return false;
+    setBusy(true);
+    setPinError(null);
+    try {
+      let q = quote;
+      if (new Date(q.expiresAt).getTime() < Date.now() + 5_000) {
+        q = await api.quote({ amount, from, to, recipientMsisdn: recipient });
+        setQuote(q);
+      }
+      const t = await api.createTransfer({ quoteId: q.quoteId, sourceMsisdn: source.msisdn, pin }, idemKey.current);
+      haptic('success');
+      setSheet(null);
+      update({ amount: '' });
+      navigate(`/envoyer/suivi/${t.id}`, { replace: true });
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'QUOTE_EXPIRED') {
+        setSheet('recap');
+        setQuote(null);
+      }
+      setPinError(errorMessage(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Page title="Montant" back="/envoyer" className={s.amountPage}>
+      <button type="button" className={s.recipient} onClick={() => navigate('/envoyer')} aria-label="Modifier le bénéficiaire">
+        <Avatar name={name || draft.recipient} size={48} network={to} />
+        <span className={s.recipientText}>
+          <span className={s.recipientName}>{name || 'Bénéficiaire'}</span>
+          <span className={s.recipientNum}>{formatPhone(recipient)}</span>
+        </span>
+        <NetworkBadge network={to} size="sm" />
+      </button>
+
+      <div className={s.amountZone}>
+        <div key={rejected} className={cx(s.amountWrap, rejected > 0 && s.reject)}>
+          <AmountDisplay amount={amount} size="xl" cursor placeholder />
+        </div>
+        <div className={s.quote} aria-live="polite">
+          {tooLow ? (
+            <span className={s.quoteErr}>Minimum {formatAmount(MIN)}</span>
+          ) : tooHigh ? (
+            <span className={s.quoteErr}>Plafond : {formatAmount(max)}</span>
+          ) : quoteError ? (
+            <span className={s.quoteErr}>{quoteError}</span>
+          ) : amount === 0 ? (
+            <span>Frais affichés avant confirmation</span>
+          ) : quoting || !fresh ? (
+            <Skeleton width={220} height={14} />
+          ) : (
+            <span>
+              Frais <b>{formatAmount(quote!.fee)}</b> · Il recevra <b className={s.receive}>{formatAmount(quote!.receive)}</b>
+            </span>
+          )}
+        </div>
+        <div className={s.chips}>
+          {CHIPS.filter((c) => c <= max).map((c) => (
+            <button key={c} type="button" className={cx(s.chip, amount === c && s.chipOn)} onClick={() => { haptic('light'); update({ amount: String(c) }); }}>
+              {formatNumber(c)}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <button type="button" className={s.source} onClick={() => setPicker(true)} disabled={!source && options.length === 0}>
+        <span className={cx(s.sourceDot, from === 'TMONEY' ? s.tm : s.fl)} aria-hidden>
+          {NETWORK_META[from].label.slice(0, 1)}
+        </span>
+        <span className={s.sourceText}>
+          <span className={s.sourceLabel}>Depuis {NETWORK_META[from].label}</span>
+          <span className={s.sourceNum}>{source ? `${maskPhone(source.msisdn)} · ${source.label}` : 'Aucun numéro lié'}</span>
+        </span>
+        <span className={s.changeLink}>
+          Changer <ChevronRight aria-hidden />
+        </span>
+      </button>
+
+      <NumericKeypad onKey={onKey} className={s.keypad} captureKeyboard={!sheet} />
+
+      <div className={s.cta}>
+        <Button size="lg" block disabled={!canContinue} iconRight={<ArrowRight />} onClick={openRecap}>
+          {amount ? `Envoyer ${formatAmount(amount)}` : 'Envoyer'}
+        </Button>
+      </div>
+
+      <SourcePicker open={picker} onClose={() => setPicker(false)} network={from} options={options} value={source?.msisdn} onPick={(w) => update({ sourceMsisdn: w.msisdn })} />
+
+      <Sheet open={!!sheet} onClose={() => !busy && setSheet(null)} locked={busy} title={sheet === 'pin' ? undefined : 'Récapitulatif'}>
+        {sheet === 'recap' && quote && source && (
+          <>
+            <div className={s.recapHero}>
+              <span className={s.recapLabel}>Il recevra</span>
+              <AmountDisplay amount={quote.receive} size="lg" />
+              <span className={s.recapRoute}>
+                <NetworkBadge network={from} size="sm" variant="soft" /> → <NetworkBadge network={to} size="sm" variant="soft" />
+              </span>
+            </div>
+            <dl className={s.recap}>
+              <div><dt>Bénéficiaire</dt><dd>{name ? `${name} · ` : ''}{formatPhone(recipient)}</dd></div>
+              <div><dt>Depuis</dt><dd>{NETWORK_META[from].label} {maskPhone(source.msisdn)}</dd></div>
+              <div><dt>Montant</dt><dd>{formatAmount(quote.amount)}</dd></div>
+              <div><dt>Frais</dt><dd>{formatAmount(quote.fee)}</dd></div>
+              <div className={s.recapTotal}><dt>Total débité</dt><dd>{formatAmount(quote.total)}</dd></div>
+            </dl>
+            <p className={s.recapNote}>
+              Vous devrez valider le débit de {formatAmount(quote.total)} sur votre téléphone {NETWORK_META[from].label}.
+            </p>
+            {pinError && <p className={s.quoteErr}>{pinError}</p>}
+            <Button size="lg" block icon={<Lock />} onClick={() => { setPinError(null); setSheet('pin'); }}>
+              Confirmer avec mon PIN
+            </Button>
+          </>
+        )}
+        {sheet === 'recap' && !quote && <Skeleton height={240} radius={24} />}
+        {sheet === 'pin' && (
+          <PinPad
+            title="Entrez votre PIN"
+            subtitle={quote ? `Envoi de ${formatAmount(quote.amount)} vers ${NETWORK_META[to].label}` : undefined}
+            onComplete={confirm}
+            error={pinError}
+            busy={busy}
+          />
+        )}
+      </Sheet>
+    </Page>
+  );
+}

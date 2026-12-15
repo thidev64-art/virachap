@@ -1,0 +1,29 @@
+.leading { position: relative; display: inline-flex; }
+.merchant {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--c-surface-3);
+  color: var(--c-text);
+}
+.merchant svg { width: 20px; height: 20px; }
+.dir {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--c-surface);
+}
+.dir svg { width: 12px; height: 12px; stroke-width: 3; }
+.in { background: var(--c-accent); color: var(--vc-ink-900); }
+.out { background: var(--vc-ink-900); color: #fff; }
+.amount { font-weight: var(--fw-bold); white-space: nowrap; }
+.amountIn { color: var(--c-success); }
+.amountFailed { color: var(--c-text-3); text-decoration: line-through; }
+.route { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--c-text-3); white-space: nowrap; }

@@ -1,0 +1,22 @@
+.avatar {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.02em;
+  user-select: none;
+}
+.ring { box-shadow: 0 0 0 3px var(--c-bg), 0 0 0 5.5px var(--c-accent); }
+.dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  border-radius: 50%;
+  border: 2.5px solid var(--c-surface);
+  min-width: 12px;
+  min-height: 12px;
+}
+.tmoney { background: var(--c-tmoney); }
+.flooz { background: var(--c-flooz); }

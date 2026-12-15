@@ -1,0 +1,25 @@
+.skeleton {
+  display: block;
+  flex: none;
+  background: linear-gradient(90deg, var(--c-surface-3) 0%, var(--c-surface-2) 45%, var(--c-surface-3) 90%);
+  background-size: 300% 100%;
+  animation: shimmer 1.4s var(--ease-in-out) infinite;
+}
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.row { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); min-height: 64px; }
+.rowText { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s-2); padding: var(--s-10) var(--s-6); }
+.emptyIcon {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin-bottom: var(--s-2);
+  border-radius: 24px;
+  background: var(--c-accent);
+  color: var(--c-on-accent);
+  transform: rotate(-6deg);
+}
+.emptyIcon svg { width: 32px; height: 32px; }
+.emptyTitle { font-size: var(--fs-lg); font-weight: var(--fw-bold); }
+.emptyDesc { color: var(--c-text-3); font-size: var(--fs-sm); max-width: 280px; margin-bottom: var(--s-2); }

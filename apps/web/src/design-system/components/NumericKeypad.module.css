@@ -1,0 +1,33 @@
+.pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--s-2) var(--s-3);
+  user-select: none;
+  touch-action: manipulation;
+}
+.key {
+  display: grid;
+  place-items: center;
+  height: 60px;
+  border-radius: var(--r-pill);
+  background: var(--c-surface);
+  color: var(--c-text);
+  font-size: 26px;
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--sh-1);
+  transition: background-color 260ms var(--ease-out), transform 260ms var(--ease-spring), color 200ms;
+}
+.key:active:not(:disabled),
+.flash {
+  background: var(--c-accent) !important;
+  color: var(--c-on-accent) !important;
+  transform: scale(0.94);
+  transition-duration: 40ms;
+}
+.back { background: transparent; box-shadow: none; }
+.back svg { width: 26px; height: 26px; }
+.key:disabled { opacity: 0.4; }
+@media (max-height: 700px) {
+  .key { height: 52px; font-size: 24px; }
+}

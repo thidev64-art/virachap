@@ -1,0 +1,42 @@
+.timeline { display: flex; flex-direction: column; }
+.step { position: relative; display: flex; gap: var(--s-3); padding-bottom: var(--s-5); }
+.compact .step { padding-bottom: var(--s-3); }
+.step:last-child { padding-bottom: 0; }
+.step:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 13px;
+  top: 30px;
+  bottom: 2px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--c-border-strong);
+  transition: background-color var(--dur-3);
+}
+.step.done:not(:last-child)::before { background: var(--c-text); }
+.marker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--c-surface-3);
+  color: var(--c-text-3);
+  transition: background-color var(--dur-3), color var(--dur-3), transform var(--dur-3) var(--ease-spring);
+}
+.marker svg { width: 15px; height: 15px; stroke-width: 3; }
+.done .marker { background: var(--c-primary); color: var(--c-on-primary); animation: pop var(--dur-4) var(--ease-spring); }
+.active .marker { background: var(--c-accent); color: var(--c-on-accent); }
+.error .marker { background: var(--c-danger); color: #fff; animation: pop var(--dur-4) var(--ease-spring); }
+.warning .marker { background: var(--c-warning); color: #fff; animation: pop var(--dur-4) var(--ease-spring); }
+.pulse { width: 10px; height: 10px; border-radius: 50%; background: var(--vc-ink-900); animation: pulse 1.2s var(--ease-in-out) infinite; }
+.text { display: flex; flex-direction: column; gap: 2px; padding-top: 3px; min-width: 0; flex: 1; }
+.title { display: flex; justify-content: space-between; gap: var(--s-2); font-weight: var(--fw-semibold); }
+.pending .title { color: var(--c-text-3); }
+.error .title { color: var(--c-danger); }
+.time { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--c-text-3); font-variant-numeric: tabular-nums; }
+.desc { font-size: var(--fs-sm); color: var(--c-text-3); }
+@keyframes pop { 0% { transform: scale(0.6); } 100% { transform: scale(1); } }
+@keyframes pulse { 0%, 100% { transform: scale(0.7); opacity: 0.6; } 50% { transform: scale(1.1); opacity: 1; } }

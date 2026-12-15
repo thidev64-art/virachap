@@ -1,0 +1,24 @@
+.intro { color: var(--c-text-2); margin-bottom: var(--s-4); }
+.section { display: flex; flex-direction: column; gap: var(--s-3); padding: var(--s-6) 0; border-top: 1px solid var(--c-border); }
+.h2 { font-size: var(--fs-xl); font-weight: var(--fw-heavy); }
+.caption { font-size: var(--fs-sm); color: var(--c-text-3); font-weight: var(--fw-semibold); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.center { display: flex; justify-content: center; }
+.stack { display: flex; flex-direction: column; gap: var(--s-2); }
+.swatchGroup { display: flex; flex-direction: column; gap: var(--s-2); }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: var(--s-2); }
+.swatch { display: flex; flex-direction: column; gap: 4px; }
+.swatch span { height: 52px; border-radius: var(--r-sm); box-shadow: inset 0 0 0 1px var(--c-border); }
+.swatch code { font-size: 11px; color: var(--c-text-2); overflow: hidden; text-overflow: ellipsis; }
+.scale { display: flex; align-items: flex-end; gap: var(--s-2); }
+.scale span { background: var(--c-accent); border-radius: 3px; }
+.radii { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-3); }
+.radii span { display: grid; place-items: center; height: 64px; background: var(--c-surface); box-shadow: inset 0 0 0 1px var(--c-border); font-size: var(--fs-xs); font-weight: var(--fw-bold); color: var(--c-text-2); }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
+.glassStage { position: relative; padding: 110px 12px 16px; border-radius: var(--r-xl); overflow: hidden; }
+.glassBg { position: absolute; inset: 0; background: var(--c-surface); }
+.glassBg span { position: absolute; border-radius: 50%; }
+.glassBg span:nth-child(1) { width: 160px; height: 160px; left: -20px; bottom: -40px; background: var(--c-tmoney); }
+.glassBg span:nth-child(2) { width: 140px; height: 140px; right: 20px; bottom: -30px; background: var(--c-flooz); }
+.glassBg span:nth-child(3) { width: 90px; height: 90px; left: 45%; bottom: 10px; background: var(--c-accent); }
+.glassBg b { position: absolute; left: 16px; top: 20px; right: 16px; font-size: var(--fs-2xl); letter-spacing: -0.03em; }

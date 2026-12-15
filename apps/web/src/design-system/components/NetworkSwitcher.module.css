@@ -1,0 +1,57 @@
+.wrap { --h: 112px; --gap: 8px; position: relative; display: flex; flex-direction: column; gap: var(--gap); }
+.card {
+  position: relative;
+  height: var(--h);
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto 1fr;
+  gap: 2px var(--s-3);
+  padding: 14px 18px;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  isolation: isolate;
+  transition: transform var(--dur-4) var(--ease-spring-soft), border-radius var(--dur-3);
+}
+.card::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 200px;
+  height: 200px;
+  right: -60px;
+  bottom: -130px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+}
+.tmoney { background: linear-gradient(120deg, var(--c-tmoney-2), var(--c-tmoney) 60%); color: var(--c-on-tmoney); }
+.flooz { background: linear-gradient(120deg, var(--c-flooz-2), var(--c-flooz) 60%); color: var(--c-on-flooz); }
+.from { border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; }
+.to { border-top-left-radius: 14px; border-top-right-radius: 14px; }
+.cardHead { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
+.role { font-size: var(--fs-xs); font-weight: var(--fw-heavy); text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.7; }
+.cardBody { display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+.name { font-size: var(--fs-2xl); font-weight: var(--fw-heavy); letter-spacing: -0.03em; line-height: 1.1; }
+.brand { font-size: var(--fs-xs); font-weight: var(--fw-semibold); opacity: 0.75; }
+.detail { display: flex; align-items: flex-end; justify-content: flex-end; text-align: right; font-size: var(--fs-sm); font-weight: var(--fw-semibold); min-width: 0; }
+
+.swap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--c-primary);
+  color: var(--c-on-primary);
+  box-shadow: 0 0 0 6px var(--c-bg), var(--sh-2);
+  transition: transform var(--dur-5) var(--ease-spring);
+}
+.swap svg { width: 22px; height: 22px; }
+.swap:active { scale: 0.9; }
+
+.swapping .from { transform: translateY(calc(var(--h) + var(--gap))) scale(0.97); border-radius: var(--r-lg); }
+.swapping .to { transform: translateY(calc(-1 * (var(--h) + var(--gap)))) scale(0.97); border-radius: var(--r-lg); }
+.settle .card { transition: none; }

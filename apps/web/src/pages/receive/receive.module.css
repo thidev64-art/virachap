@@ -1,0 +1,11 @@
+.qrCard { position: relative; display: flex; flex-direction: column; align-items: center; margin-top: var(--s-4); padding: var(--s-5) var(--s-5) var(--s-6); border-radius: var(--r-xl); overflow: hidden; isolation: isolate; box-shadow: var(--sh-2); }
+.qrCard::before { content: ''; position: absolute; z-index: -1; width: 300px; height: 300px; right: -120px; top: -160px; border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
+.tm { background: linear-gradient(150deg, var(--c-tmoney-2), var(--c-tmoney) 60%, var(--c-tmoney-deep)); color: var(--c-on-tmoney); }
+.fl { background: linear-gradient(150deg, var(--c-flooz-2), var(--c-flooz) 60%, var(--c-flooz-deep)); color: var(--c-on-flooz); }
+.qrHead { align-self: stretch; display: flex; justify-content: center; margin-bottom: var(--s-4); }
+.qrInner { padding: var(--s-4); border-radius: 28px; background: #fff; box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.4); }
+.qrName { margin-top: var(--s-4); font-size: var(--fs-xl); font-weight: var(--fw-heavy); letter-spacing: -0.02em; }
+.qrNum { font-weight: var(--fw-semibold); opacity: 0.8; font-variant-numeric: tabular-nums; }
+.help { margin: var(--s-4) 0; text-align: center; color: var(--c-text-3); font-size: var(--fs-sm); }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
+.h2 { margin: var(--s-6) 0 var(--s-3); font-size: var(--fs-lg); font-weight: var(--fw-bold); }

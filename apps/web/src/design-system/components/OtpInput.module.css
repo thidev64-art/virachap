@@ -1,0 +1,28 @@
+.wrap { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--s-2); }
+.input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  caret-color: transparent;
+  font-size: 16px;
+  z-index: 1;
+}
+.cell {
+  display: grid;
+  place-items: center;
+  height: 62px;
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+  box-shadow: inset 0 0 0 1.5px var(--c-border);
+  font-size: 26px;
+  font-weight: var(--fw-bold);
+  font-variant-numeric: tabular-nums;
+  transition: box-shadow var(--dur-2), transform var(--dur-2) var(--ease-spring), background-color var(--dur-2);
+}
+.filled { transform: translateY(-2px); background: var(--c-surface); box-shadow: inset 0 0 0 2px var(--c-text); }
+.active { box-shadow: inset 0 0 0 2px var(--c-text), 0 0 0 4px rgba(212, 255, 58, 0.5); }
+.error .cell { box-shadow: inset 0 0 0 2px var(--c-danger); animation: shake 400ms var(--ease-out); }
+.caret { width: 2px; height: 26px; border-radius: 2px; background: var(--c-text); animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(5px); } 75% { transform: translateX(-3px); } }

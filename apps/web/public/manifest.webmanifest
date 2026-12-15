@@ -1,0 +1,22 @@
+{
+  "name": "ViraChap — Transferts T-Money ↔ Flooz",
+  "short_name": "ViraChap",
+  "description": "Envoyez de l'argent entre T-Money (Mixx by Yas) et Flooz (Moov Africa), chap chap.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F2F2F4",
+  "theme_color": "#0E0F0C",
+  "categories": ["finance"],
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-maskable.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Envoyer", "url": "/envoyer" },
+    { "name": "Recevoir", "url": "/recevoir" },
+    { "name": "Payer", "url": "/payer" }
+  ]
+}

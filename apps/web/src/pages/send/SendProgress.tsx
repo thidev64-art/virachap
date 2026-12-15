@@ -1,0 +1,188 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useNavigate, useParams } from 'react-router';
+import { RotateCcw, Share2, X } from 'lucide-react';
+import { api, errorMessage, isTerminal, type Transfer } from '../../api';
+import { Page } from '../../app/Page';
+import { AmountDisplay, Button, EmptyState, NetworkBadge, Skeleton, StatusTimeline, useToast } from '../../design-system';
+import { counterpartyLabel } from '../../design-system/components/TransactionRow';
+import { cx } from '../../lib/cx';
+import { formatAmount } from '../../lib/format';
+import { haptic } from '../../lib/haptics';
+import { NETWORK_META } from '../../lib/network';
+import { buildTimeline } from '../../lib/status';
+import { useSendFlow } from '../../state/sendFlow';
+import s from './send.module.css';
+
+const BURST_COLORS = ['#D4FF3A', '#FFC21A', '#1E5BFF', '#0E0F0C', '#D4FF3A', '#FFC21A'];
+
+function Burst() {
+  return (
+    <span className={s.burst} aria-hidden>
+      {Array.from({ length: 18 }, (_, i) => {
+        const angle = (i / 18) * Math.PI * 2;
+        const dist = 90 + (i % 3) * 22;
+        return (
+          <i
+            key={i}
+            style={
+              {
+                background: BURST_COLORS[i % BURST_COLORS.length],
+                '--dx': `${Math.cos(angle) * dist}px`,
+                '--dy': `${Math.sin(angle) * dist}px`,
+                '--r': `${(i % 2 ? 1 : -1) * (120 + i * 20)}deg`,
+                animationDelay: `${120 + (i % 4) * 30}ms`,
+              } as CSSProperties
+            }
+          />
+        );
+      })}
+    </span>
+  );
+}
+
+export function SendProgress() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const { reset } = useSendFlow();
+  const [t, setT] = useState<Transfer | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const prev = useRef<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    let timer: number | undefined;
+    const tick = async () => {
+      try {
+        const next = await api.getTransfer(id);
+        if (!alive) return;
+        setT(next);
+        if (prev.current && prev.current !== next.status) {
+          haptic(next.status === 'COMPLETED' ? 'success' : next.status === 'FAILED' || next.status === 'REFUNDING' ? 'error' : 'light');
+        }
+        prev.current = next.status;
+        if (!isTerminal(next.status)) timer = window.setTimeout(tick, 1000);
+      } catch (e) {
+        if (alive) setError(errorMessage(e));
+      }
+    };
+    tick();
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [id]);
+
+  if (error) {
+    return (
+      <Page back="/">
+        <EmptyState icon={<X />} title="Transfert introuvable" description={error} action={<Button onClick={() => navigate('/')}>Retour à l’accueil</Button>} />
+      </Page>
+    );
+  }
+
+  if (!t) {
+    return (
+      <Page back="/">
+        <div className={s.progress}>
+          <Skeleton circle height={132} />
+          <Skeleton width={200} height={28} />
+          <Skeleton width="100%" height={240} radius={24} />
+        </div>
+      </Page>
+    );
+  }
+
+  const done = t.status === 'COMPLETED';
+  const failed = t.status === 'FAILED';
+  const refund = t.status === 'REFUNDING' || t.status === 'REFUNDED';
+  const terminal = isTerminal(t.status);
+  const who = counterpartyLabel(t);
+  const from = NETWORK_META[t.from].label;
+  const to = NETWORK_META[t.to].label;
+
+  const title = done
+    ? 'Transfert réussi !'
+    : failed
+      ? 'Échec du transfert'
+      : t.status === 'REFUNDED'
+        ? 'Vous avez été remboursé'
+        : t.status === 'REFUNDING'
+          ? 'Remboursement en cours'
+          : t.status === 'PENDING_COLLECTION'
+            ? 'Validez le débit'
+            : 'Envoi en cours…';
+
+  const sub = done
+    ? `${who} a reçu ${formatAmount(t.receive)} sur ${to}.`
+    : failed
+      ? t.failureReason ?? "Le débit n'a pas abouti. Aucun montant n'a été prélevé."
+      : refund
+        ? t.failureReason ?? `L'envoi vers ${to} a échoué.`
+        : t.status === 'PENDING_COLLECTION'
+          ? `Confirmez le paiement de ${formatAmount(t.total)} sur votre téléphone ${from}.`
+          : `Nous créditons ${who} sur ${to}.`;
+
+  const share = async () => {
+    const text = `ViraChap — ${formatAmount(t.amount)} envoyés à ${who} (${from} → ${to}). Réf. ${t.reference}`;
+    if (navigator.share) await navigator.share({ title: 'Reçu ViraChap', text }).catch(() => {});
+    else {
+      await navigator.clipboard?.writeText(text).catch(() => {});
+      toast.show('Reçu copié', 'success');
+    }
+  };
+
+  return (
+    <Page
+      back={terminal ? '/' : undefined}
+      footer={
+        terminal ? (
+          <div className={s.actionsRow}>
+            <Button variant="secondary" size="lg" icon={<Share2 />} onClick={share}>
+              Reçu
+            </Button>
+            <Button size="lg" onClick={() => { reset(); navigate('/', { replace: true }); }}>
+              Terminé
+            </Button>
+          </div>
+        ) : (
+          <Button variant="ghost" block onClick={() => navigate('/')}>
+            Continuer en arrière-plan
+          </Button>
+        )
+      }
+    >
+      <div className={cx(s.progress, done && s.success, failed && s.failure, refund && s.refund)} aria-live="polite">
+        <div className={s.orb}>
+          {!terminal && t.status !== 'REFUNDING' && <span className={s.orbRing} aria-hidden />}
+          {done && <Burst />}
+          <span className={s.orbCore}>
+            {done ? (
+              <svg viewBox="0 0 24 24" aria-hidden>
+                <path className={s.check} d="M5 12.5l4.5 4.5L19 7.5" />
+              </svg>
+            ) : failed ? (
+              <X aria-hidden />
+            ) : refund ? (
+              <RotateCcw aria-hidden />
+            ) : (
+              <span className={s.orbFlow} aria-hidden>
+                <NetworkBadge network={t.from} size="sm" />
+                <i />
+                <i />
+                <i />
+              </span>
+            )}
+          </span>
+        </div>
+        <h1 className={s.progressTitle}>{title}</h1>
+        <AmountDisplay amount={t.amount} size="md" className={failed || refund ? 'tabular' : undefined} />
+        <p className={s.progressSub}>{sub}</p>
+        <div className={s.timelineCard}>
+          <StatusTimeline steps={buildTimeline(t)} />
+        </div>
+        <p className={s.recapNote}>Référence {t.reference}</p>
+      </div>
+    </Page>
+  );
+}

@@ -1,0 +1,26 @@
+.amount { display: inline-flex; align-items: baseline; gap: 0.18em; font-weight: var(--fw-heavy); letter-spacing: -0.04em; line-height: 1; white-space: nowrap; }
+.value { display: inline-block; }
+.xl .value { animation: bump var(--dur-3) var(--ease-spring); }
+.sm { font-size: var(--fs-lg); letter-spacing: -0.02em; }
+.md { font-size: var(--fs-2xl); }
+.lg { font-size: 40px; }
+.xl { font-size: var(--fs-hero); }
+.xl.shrink1 { font-size: 52px; }
+.xl.shrink2 { font-size: 42px; }
+.currency { font-size: 0.36em; font-weight: var(--fw-bold); letter-spacing: 0; color: var(--c-text-3); }
+.sm .currency { font-size: 0.7em; }
+.muted { color: var(--c-text-2); }
+.inverse { color: #fff; }
+.inverse .currency { color: rgba(255, 255, 255, 0.6); }
+.placeholder { color: var(--c-text-3); }
+.cursor {
+  align-self: center;
+  width: 3px;
+  height: 0.85em;
+  margin-left: 2px;
+  border-radius: 2px;
+  background: var(--c-text);
+  animation: blink 1.05s steps(1) infinite;
+}
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes bump { 0% { transform: translateY(6%) scale(0.96); opacity: 0.6; } 100% { transform: none; opacity: 1; } }
