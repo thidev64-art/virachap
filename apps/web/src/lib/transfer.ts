@@ -20,6 +20,7 @@ export function directionOf(t: Pick<Transfer, 'sourceMsisdn' | 'recipientMsisdn'
 /** Nom affiché de la contrepartie. */
 export function counterpartyLabel(t: Transfer, mine: ReadonlySet<string> = new Set()): string {
   if (t.merchant) return t.merchant.name;
+  if (t.recipientUser) return t.recipientUser.displayName || `@${t.recipientUser.username}`;
   if (directionOf(t, mine) === 'IN') return formatPhone(t.sourceMsisdn);
   if (mine.has(t.recipientMsisdn)) return `Mon ${NETWORK_META[t.to].label}`;
   return formatPhone(t.recipientMsisdn);

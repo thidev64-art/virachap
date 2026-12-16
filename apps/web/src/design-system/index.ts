@@ -1,3 +1,4 @@
+export * from './components/BrandMark';
 export * from './components/Button';
 export * from './components/IconButton';
 export * from './components/Card';
@@ -21,3 +22,6 @@ export * from './components/NetworkSwitcher';
 export * from './components/LiquidTabBar';
 export * from './tokens';
 export * from './components/QrCode';
+export * from './components/TogoFlag';
+export * from './components/Switch';
+export * from './components/GlassWallet';

@@ -1,18 +1,19 @@
 .card { position: relative; display: block; width: 100%; text-align: left; }
-.surface { background: var(--c-surface); box-shadow: var(--sh-1); }
-.ink { background: var(--vc-ink-900); color: #fff; }
+.surface { background: var(--c-surface); }
+.ink { background: #1c1c1e; color: #fff; }
 .accent { background: var(--c-accent); color: var(--c-on-accent); }
-.outline { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c-border-strong); }
+.outline { background: transparent; box-shadow: inset 0 0 0 1px var(--c-border-strong); }
 .sunken { background: var(--c-surface-3); }
 .p-none { padding: 0; }
 .p-sm { padding: var(--s-3); }
-.p-md { padding: var(--s-4) var(--s-5); }
-.p-lg { padding: var(--s-6); }
+.p-md { padding: var(--s-4); }
+.p-lg { padding: var(--s-5); }
 .r-md { border-radius: var(--r-md); }
 .r-lg { border-radius: var(--r-lg); }
 .r-xl { border-radius: var(--r-xl); }
-.pressable { cursor: pointer; transition: transform var(--dur-2) var(--ease-spring), box-shadow var(--dur-2); }
-.pressable:active { transform: scale(0.98); }
-.pressable:hover { box-shadow: var(--sh-2); }
-.section { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); margin: var(--s-6) 0 var(--s-3); }
-.sectionTitle { font-size: var(--fs-lg); font-weight: var(--fw-bold); }
+.pressable { cursor: pointer; transition: transform 260ms var(--ease-ios), opacity var(--dur-1); }
+.pressable:active { transform: scale(0.98); opacity: 0.85; transition-duration: 80ms; }
+/* En-tête de section façon App Store : titre fort + lien teinté */
+.section { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-3); margin: var(--s-7) 0 var(--s-3); }
+.sectionTitle { font-size: var(--fs-2xl); font-weight: var(--fw-bold); letter-spacing: -0.02em; }
+

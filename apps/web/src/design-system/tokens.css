@@ -1,4 +1,8 @@
-/* ViraChap design tokens — couleurs, espacements, rayons, ombres, typo, mouvement. */
+/*
+ * ViraChap design tokens — langage iOS (Cupertino) sur toutes les plateformes.
+ * Couleurs système iOS (fonds groupés, libellés, séparateurs), échelle typographique
+ * Dynamic Type, rayons continus. La marque (encre + lime) reste l'accent.
+ */
 :root {
   /* Palette brute */
   --vc-ink-950: #0b0c0a;
@@ -9,11 +13,11 @@
   --vc-grey-500: #6e6f73;
   --vc-grey-400: #9a9ba0;
   --vc-grey-200: #e4e4e8;
-  --vc-grey-100: #f2f2f4;
+  --vc-grey-100: #f2f2f7;
   --vc-white: #ffffff;
   --vc-lime-400: #d4ff3a;
   --vc-lime-500: #c2f01f;
-  --vc-lime-700: #5b7300;
+  --vc-lime-700: #4f6500;
   --vc-amber-300: #ffe066;
   --vc-amber-400: #ffd100; /* jaune Yas */
   --vc-amber-600: #e0a800;
@@ -22,35 +26,44 @@
   --vc-blue-500: #005ca8; /* bleu Moov */
   --vc-blue-700: #003f78;
   --vc-moov-orange: #e96607;
-  --vc-green-500: #18a058;
-  --vc-red-500: #e5484d;
-  --vc-orange-500: #f08c00;
+  --vc-green-500: #34c759; /* systemGreen */
+  --vc-red-500: #ff3b30; /* systemRed */
+  --vc-orange-500: #ff9500; /* systemOrange */
+  --vc-ios-blue: #007aff;
+  --vc-ios-indigo: #5856d6;
+  --vc-ios-teal: #30b0c7;
+  --vc-ios-gray: #8e8e93;
 
   /* Sémantique — clair (défaut) */
-  --c-bg: var(--vc-grey-100);
-  --c-bg-elevated: #fafafb;
-  --c-surface: var(--vc-white);
-  --c-surface-2: #f6f6f8;
-  --c-surface-3: #ececef;
-  --c-text: var(--vc-ink-900);
-  --c-text-2: #55565b;
-  --c-text-3: #8a8b90;
-  --c-border: rgba(14, 15, 12, 0.08);
-  --c-border-strong: rgba(14, 15, 12, 0.16);
+  --c-bg: #f2f2f7; /* systemGroupedBackground */
+  --c-bg-elevated: #f2f2f7;
+  --c-surface: #ffffff; /* secondarySystemGroupedBackground */
+  --c-surface-2: #f7f7f9;
+  --c-surface-3: #e9e9ee; /* remplissage (systemFill) */
+  --c-pressed: #d1d1d6; /* surlignage de cellule pressée */
+  --c-text: #000000; /* label */
+  --c-text-2: #6c6c70; /* secondaryLabel */
+  --c-text-3: #8e8e93; /* tertiaryLabel lisible */
+  --c-separator: rgba(60, 60, 67, 0.29);
+  --c-border: rgba(60, 60, 67, 0.12);
+  --c-border-strong: rgba(60, 60, 67, 0.24);
   --c-primary: var(--vc-ink-900);
   --c-on-primary: var(--vc-white);
   --c-primary-icon: var(--vc-lime-400);
+  --c-tint: var(--vc-ink-900); /* couleur des liens et boutons simples */
   --c-accent: var(--vc-lime-400);
   --c-on-accent: var(--vc-ink-900);
   --c-accent-text: var(--vc-lime-700);
-  --c-success: var(--vc-green-500);
-  --c-success-soft: rgba(24, 160, 88, 0.12);
+  --c-success: #248a3d;
+  --c-success-soft: rgba(52, 199, 89, 0.14);
   --c-danger: var(--vc-red-500);
-  --c-danger-soft: rgba(229, 72, 77, 0.12);
-  --c-warning: var(--vc-orange-500);
-  --c-warning-soft: rgba(240, 140, 0, 0.14);
-  --c-focus: #1e5bff;
-  --c-overlay: rgba(14, 15, 12, 0.42);
+  --c-danger-soft: rgba(255, 59, 48, 0.12);
+  --c-warning: #c93400;
+  --c-warning-soft: rgba(255, 149, 0, 0.14);
+  --c-switch-on: var(--vc-green-500);
+  --c-focus: var(--vc-ios-blue);
+  --c-overlay: rgba(0, 0, 0, 0.32);
+  --c-bar: rgba(249, 249, 249, 0.8); /* matériau de barre de navigation */
 
   /* Réseaux */
   --c-tmoney: var(--vc-amber-400);
@@ -66,16 +79,26 @@
   --c-flooz-soft: rgba(0, 92, 168, 0.12);
   --c-flooz-text: #005ca8;
 
-  /* Pochette */
+  /* Pochette (composant WalletPocket, conservé pour le style guide) */
   --c-pocket: var(--vc-ink-900);
   --c-pocket-2: #2a2b26;
   --c-on-pocket: var(--vc-white);
 
-  /* Verre liquide */
-  /* Ambiance de fond (jamais plate : le verre a de la matière à réfracter) */
-  --amb-1: rgba(255, 209, 0, 0.16);
-  --amb-2: rgba(0, 92, 168, 0.1);
-  --amb-3: rgba(212, 255, 58, 0.2);
+  /* Fond : uni, comme une appli native (plus de halos colorés) */
+  --amb-1: transparent;
+  --amb-2: transparent;
+  --amb-3: transparent;
+
+  /* Verre iOS 26 (Liquid Glass) — boutons flottants, feuilles, contrôles */
+  --lg-bg: rgba(255, 255, 255, 0.62);
+  --lg-bg-strong: rgba(255, 255, 255, 0.82);
+  --lg-blur: blur(14px) saturate(180%);
+  --lg-rim: rgba(255, 255, 255, 0.85);
+  --lg-edge: rgba(0, 0, 0, 0.06);
+  --lg-shadow: 0 8px 28px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.05);
+  --lg-fade: rgba(242, 242, 247, 0.92);
+
+  /* Verre liquide (barre d'onglets) */
   --glass-tint: rgba(255, 255, 255, 0.18);
   --glass-tint-strong: rgba(255, 255, 255, 0.9);
   --glass-boost: saturate(200%) brightness(1.03);
@@ -84,12 +107,12 @@
   --glass-edge-3: rgba(255, 255, 255, 0.55);
   --glass-inner-top: rgba(255, 255, 255, 0.8);
   --glass-inner-bottom: rgba(14, 15, 12, 0.1);
-  --glass-shadow: 0 14px 34px rgba(14, 15, 12, 0.18), 0 3px 8px rgba(14, 15, 12, 0.08);
+  --glass-shadow: 0 14px 34px rgba(14, 15, 12, 0.14), 0 3px 8px rgba(14, 15, 12, 0.06);
   --glass-lens: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.16)), rgba(118, 118, 128, 0.12);
   --glass-floor: rgba(14, 15, 12, 0.035);
   --glass-lens-rim: rgba(255, 255, 255, 0.95);
-  --glass-ink: var(--vc-ink-900);
-  --glass-ink-2: rgba(14, 15, 12, 0.62);
+  --glass-ink: #000000;
+  --glass-ink-2: rgba(60, 60, 67, 0.6);
 
   /* Espacements (base 4) */
   --s-0: 0;
@@ -104,31 +127,39 @@
   --s-10: 40px;
   --s-12: 48px;
   --s-16: 64px;
-  --page-x: 20px;
+  --page-x: 16px; /* marge iOS */
 
-  /* Rayons */
+  /* Rayons (coins continus façon iOS) */
   --r-xs: 8px;
-  --r-sm: 12px;
-  --r-md: 18px;
-  --r-lg: 24px;
-  --r-xl: 32px;
+  --r-sm: 10px;
+  --r-md: 12px;
+  --r-lg: 26px; /* listes groupées iOS 26, cartes */
+  --r-xl: 32px; /* grandes cartes */
+  --r-sheet: 38px; /* feuilles flottantes (coins concentriques à l'écran) */
   --r-pill: 999px;
 
-  /* Ombres */
-  --sh-1: 0 1px 2px rgba(14, 15, 12, 0.05), 0 1px 1px rgba(14, 15, 12, 0.03);
-  --sh-2: 0 6px 18px rgba(14, 15, 12, 0.07), 0 1px 3px rgba(14, 15, 12, 0.05);
-  --sh-3: 0 18px 40px rgba(14, 15, 12, 0.14), 0 4px 10px rgba(14, 15, 12, 0.06);
+  /* Ombres : quasi absentes, comme sur iOS */
+  --sh-1: none;
+  --sh-2: 0 3px 8px rgba(0, 0, 0, 0.12), 0 3px 1px rgba(0, 0, 0, 0.04);
+  --sh-3: 0 12px 40px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.06);
   --sh-card: 0 12px 24px -10px rgba(14, 15, 12, 0.35);
 
-  /* Typographie */
-  --font-sans: 'Plus Jakarta Sans', 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --fs-xs: 12px;
-  --fs-sm: 13px;
-  --fs-md: 15px;
+  /* Typographie : SF Pro sur Apple, Inter ailleurs (métriques très proches) */
+  /* Police de l'appli : Plus Jakarta Sans (variable 200-800), embarquée (pas de Google Fonts, marche hors ligne). */
+  --font-sans: 'Plus Jakarta Sans Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --font-display: var(--font-sans);
+  --font-rounded: var(--font-sans);
+  --font-brand: 'Fraunces', 'Playfair Display', Georgia, serif;
+  /* Échelle Dynamic Type (taille « Large ») */
+  --fs-xs: 12px; /* Caption 1 */
+  --fs-sm: 13px; /* Footnote */
+  --fs-md: 15px; /* Subheadline */
+  --fs-body: 17px; /* Body / Headline */
   --fs-lg: 17px;
-  --fs-xl: 20px;
-  --fs-2xl: 26px;
-  --fs-3xl: 34px;
+  --fs-xl: 20px; /* Title 3 */
+  --fs-2xl: 22px; /* Title 2 */
+  --fs-title1: 28px; /* Title 1 */
+  --fs-3xl: 34px; /* Large Title */
   --fs-display: 48px;
   --fs-hero: 64px;
   --fw-regular: 400;
@@ -136,15 +167,17 @@
   --fw-semibold: 600;
   --fw-bold: 700;
   --fw-heavy: 800;
-  --lh-tight: 1.1;
-  --lh-normal: 1.45;
-  --ls-tight: -0.03em;
+  --lh-tight: 1.12;
+  --lh-normal: 1.38;
+  --ls-tight: -0.02em;
+  --ls-body: -0.003em;
 
-  /* Mouvement */
+  /* Mouvement (courbes proches des ressorts UIKit) */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-spring-soft: cubic-bezier(0.25, 1.3, 0.5, 1);
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-1: 120ms;
   --dur-2: 200ms;
   --dur-3: 320ms;
@@ -153,103 +186,128 @@
 
   /* Layout */
   --app-max: 440px;
-  --tabbar-h: 68px;
+  --tabbar-h: 60px;
+  --navbar-h: 44px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
   --tap: 44px;
 }
 
-/* Sombre : encre + lime */
+/* Sombre : couleurs système iOS sombres + lime */
 :root[data-theme='dark'] {
-  --c-bg: var(--vc-ink-950);
-  --c-bg-elevated: #121310;
-  --c-surface: var(--vc-ink-800);
-  --c-surface-2: #1d1e1a;
-  --c-surface-3: #282924;
-  --c-text: #f3f4ee;
-  --c-text-2: #b4b5ad;
-  --c-text-3: #7d7e77;
-  --c-border: rgba(243, 244, 238, 0.08);
-  --c-border-strong: rgba(243, 244, 238, 0.18);
+  --c-bg: #000000;
+  --c-bg-elevated: #1c1c1e;
+  --c-surface: #1c1c1e;
+  --c-surface-2: #242426;
+  --c-surface-3: #2c2c2e;
+  --c-pressed: #3a3a3c;
+  --c-text: #ffffff;
+  --c-text-2: #a1a1a8;
+  --c-text-3: #7c7c82;
+  --c-separator: rgba(84, 84, 88, 0.65);
+  --c-border: rgba(255, 255, 255, 0.09);
+  --c-border-strong: rgba(255, 255, 255, 0.18);
   --c-primary: var(--vc-lime-400);
   --c-on-primary: var(--vc-ink-900);
   --c-primary-icon: var(--vc-ink-900);
+  --c-tint: var(--vc-lime-400);
   --c-accent-text: var(--vc-lime-400);
+  --c-success: #30d158;
+  --c-success-soft: rgba(48, 209, 88, 0.16);
+  --c-danger: #ff453a;
+  --c-danger-soft: rgba(255, 69, 58, 0.16);
+  --c-warning: #ff9f0a;
+  --c-warning-soft: rgba(255, 159, 10, 0.16);
+  --c-switch-on: #30d158;
   --c-focus: var(--vc-lime-400);
-  --c-overlay: rgba(0, 0, 0, 0.6);
-  --c-success: #3ddc84;
+  --c-overlay: rgba(0, 0, 0, 0.55);
+  --c-bar: rgba(22, 22, 23, 0.8);
   --c-tmoney-text: #ffe066;
   --c-flooz-text: #7fb6ea;
   --c-pocket: #1c1d19;
   --c-pocket-2: #2d2e28;
   --glass-tint: rgba(255, 255, 255, 0.12);
-  --amb-1: rgba(255, 209, 0, 0.08);
-  --amb-2: rgba(0, 92, 168, 0.16);
-  --amb-3: rgba(212, 255, 58, 0.08);
-  --glass-tint-strong: rgba(30, 31, 27, 0.94);
+  --glass-tint-strong: rgba(30, 30, 32, 0.94);
   --glass-boost: saturate(180%) brightness(0.92);
   --glass-edge: rgba(255, 255, 255, 0.5);
   --glass-edge-2: rgba(255, 255, 255, 0.03);
   --glass-edge-3: rgba(255, 255, 255, 0.22);
-  --glass-inner-top: rgba(255, 255, 255, 0.32);
+  --glass-inner-top: rgba(255, 255, 255, 0.22);
   --glass-inner-bottom: rgba(0, 0, 0, 0.35);
   --glass-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), 0 3px 8px rgba(0, 0, 0, 0.3);
   --glass-lens: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08));
   --glass-lens-rim: rgba(255, 255, 255, 0.45);
   --glass-lens-glint: 0.35;
   --glass-floor: rgba(0, 0, 0, 0.12);
-  --glass-ink: #f3f4ee;
-  --glass-ink-2: rgba(243, 244, 238, 0.66);
-  --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --sh-2: 0 6px 18px rgba(0, 0, 0, 0.35);
-  --sh-3: 0 18px 40px rgba(0, 0, 0, 0.55);
+  --glass-ink: #ffffff;
+  --glass-ink-2: rgba(235, 235, 245, 0.6);
+  --sh-2: 0 3px 8px rgba(0, 0, 0, 0.4), 0 3px 1px rgba(0, 0, 0, 0.12);
+  --sh-3: 0 12px 40px rgba(0, 0, 0, 0.6);
+  --lg-bg: rgba(44, 44, 46, 0.6);
+  --lg-bg-strong: rgba(44, 44, 46, 0.82);
+  --lg-rim: rgba(255, 255, 255, 0.16);
+  --lg-edge: rgba(255, 255, 255, 0.05);
+  --lg-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --lg-fade: rgba(0, 0, 0, 0.9);
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --c-bg: var(--vc-ink-950);
-    --c-bg-elevated: #121310;
-    --c-surface: var(--vc-ink-800);
-    --c-surface-2: #1d1e1a;
-    --c-surface-3: #282924;
-    --c-text: #f3f4ee;
-    --c-text-2: #b4b5ad;
-    --c-text-3: #7d7e77;
-    --c-border: rgba(243, 244, 238, 0.08);
-    --c-border-strong: rgba(243, 244, 238, 0.18);
+    --c-bg: #000000;
+    --c-bg-elevated: #1c1c1e;
+    --c-surface: #1c1c1e;
+    --c-surface-2: #242426;
+    --c-surface-3: #2c2c2e;
+    --c-pressed: #3a3a3c;
+    --c-text: #ffffff;
+    --c-text-2: #a1a1a8;
+    --c-text-3: #7c7c82;
+    --c-separator: rgba(84, 84, 88, 0.65);
+    --c-border: rgba(255, 255, 255, 0.09);
+    --c-border-strong: rgba(255, 255, 255, 0.18);
     --c-primary: var(--vc-lime-400);
     --c-on-primary: var(--vc-ink-900);
     --c-primary-icon: var(--vc-ink-900);
+    --c-tint: var(--vc-lime-400);
     --c-accent-text: var(--vc-lime-400);
+    --c-success: #30d158;
+    --c-success-soft: rgba(48, 209, 88, 0.16);
+    --c-danger: #ff453a;
+    --c-danger-soft: rgba(255, 69, 58, 0.16);
+    --c-warning: #ff9f0a;
+    --c-warning-soft: rgba(255, 159, 10, 0.16);
+    --c-switch-on: #30d158;
     --c-focus: var(--vc-lime-400);
-    --c-overlay: rgba(0, 0, 0, 0.6);
-    --c-success: #3ddc84;
+    --c-overlay: rgba(0, 0, 0, 0.55);
+    --c-bar: rgba(22, 22, 23, 0.8);
     --c-tmoney-text: #ffe066;
     --c-flooz-text: #7fb6ea;
     --c-pocket: #1c1d19;
     --c-pocket-2: #2d2e28;
     --glass-tint: rgba(255, 255, 255, 0.12);
-  --amb-1: rgba(255, 209, 0, 0.08);
-  --amb-2: rgba(0, 92, 168, 0.16);
-  --amb-3: rgba(212, 255, 58, 0.08);
-    --glass-tint-strong: rgba(30, 31, 27, 0.94);
+    --glass-tint-strong: rgba(30, 30, 32, 0.94);
     --glass-boost: saturate(180%) brightness(0.92);
     --glass-edge: rgba(255, 255, 255, 0.5);
     --glass-edge-2: rgba(255, 255, 255, 0.03);
     --glass-edge-3: rgba(255, 255, 255, 0.22);
-    --glass-inner-top: rgba(255, 255, 255, 0.32);
+    --glass-inner-top: rgba(255, 255, 255, 0.22);
     --glass-inner-bottom: rgba(0, 0, 0, 0.35);
     --glass-shadow: 0 14px 34px rgba(0, 0, 0, 0.55), 0 3px 8px rgba(0, 0, 0, 0.3);
     --glass-lens: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.08));
     --glass-lens-rim: rgba(255, 255, 255, 0.45);
-  --glass-lens-glint: 0.35;
-  --glass-floor: rgba(0, 0, 0, 0.12);
-    --glass-ink: #f3f4ee;
-    --glass-ink-2: rgba(243, 244, 238, 0.66);
-    --sh-1: 0 1px 2px rgba(0, 0, 0, 0.4);
-    --sh-2: 0 6px 18px rgba(0, 0, 0, 0.35);
-    --sh-3: 0 18px 40px rgba(0, 0, 0, 0.55);
+    --glass-lens-glint: 0.35;
+    --glass-floor: rgba(0, 0, 0, 0.12);
+    --glass-ink: #ffffff;
+    --glass-ink-2: rgba(235, 235, 245, 0.6);
+    --sh-2: 0 3px 8px rgba(0, 0, 0, 0.4), 0 3px 1px rgba(0, 0, 0, 0.12);
+    --sh-3: 0 12px 40px rgba(0, 0, 0, 0.6);
+    --lg-bg: rgba(44, 44, 46, 0.6);
+    --lg-bg-strong: rgba(44, 44, 46, 0.82);
+    --lg-rim: rgba(255, 255, 255, 0.16);
+    --lg-edge: rgba(255, 255, 255, 0.05);
+    --lg-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    --lg-fade: rgba(0, 0, 0, 0.9);
     color-scheme: dark;
   }
 }

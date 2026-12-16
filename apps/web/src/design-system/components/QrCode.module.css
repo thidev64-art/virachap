@@ -9,10 +9,7 @@
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 14px;
-  background: var(--vc-lime-400);
-  color: var(--vc-ink-900);
-  font-weight: var(--fw-heavy);
-  font-size: 22px;
-  box-shadow: 0 0 0 5px #fff;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 0 0 4px #fff, 0 4px 12px rgba(14, 15, 12, 0.16);
 }

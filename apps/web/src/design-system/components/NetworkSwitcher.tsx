@@ -17,7 +17,7 @@ export interface NetworkSwitcherProps {
 
 const SWAP_MS = 460;
 
-/** Carte DE / bouton d'inversion / carte VERS — T-Money ↔ Flooz. */
+/** Groupe « De / Vers » façon iOS avec bouton d'inversion — T-Money ↔ Flooz. */
 export function NetworkSwitcher({ from, onSwap, fromDetail, toDetail, className }: NetworkSwitcherProps) {
   const to = otherNetwork(from);
   const [phase, setPhase] = useState<'idle' | 'swapping' | 'settle'>('idle');
@@ -41,15 +41,14 @@ export function NetworkSwitcher({ from, onSwap, fromDetail, toDetail, className 
     }, SWAP_MS);
   };
 
-  const card = (net: Network, role: 'from' | 'to', detail?: ReactNode) => (
-    <div className={cx(s.card, net === 'TMONEY' ? s.tmoney : s.flooz, s[role])}>
-      <div className={s.cardHead}>
+  const row = (net: Network, role: 'from' | 'to', detail?: ReactNode) => (
+    <div className={cx(s.row, s[role])}>
+      <NetworkLogo network={net} size={36} />
+      <div className={s.text}>
         <span className={s.role}>{role === 'from' ? 'De' : 'Vers'}</span>
-        <NetworkLogo network={net} size={34} className={s.logo} />
-      </div>
-      <div className={s.cardBody}>
-        <span className={s.name}>{NETWORK_META[net].label}</span>
-        <span className={s.brand}>{NETWORK_META[net].brand}</span>
+        <span className={s.name}>
+          {NETWORK_META[net].label} <small>{NETWORK_META[net].brand}</small>
+        </span>
       </div>
       {detail && <div className={s.detail}>{detail}</div>}
     </div>
@@ -60,7 +59,7 @@ export function NetworkSwitcher({ from, onSwap, fromDetail, toDetail, className 
       <span className="sr-only">
         Transfert de {NETWORK_META[from].label} vers {NETWORK_META[to].label}
       </span>
-      {card(from, 'from', fromDetail)}
+      {row(from, 'from', fromDetail)}
       <button
         type="button"
         className={s.swap}
@@ -70,7 +69,7 @@ export function NetworkSwitcher({ from, onSwap, fromDetail, toDetail, className 
       >
         <ArrowDownUp aria-hidden />
       </button>
-      {card(to, 'to', toDetail)}
+      {row(to, 'to', toDetail)}
     </div>
   );
 }

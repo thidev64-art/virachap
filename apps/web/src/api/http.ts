@@ -3,6 +3,10 @@ import {
   ApiError,
   type ApiClient,
   type Contact,
+  type Favorite,
+  type PublicProfile,
+  type UserLookup,
+  type UsernameAvailability,
   type Me,
   type Merchant,
   type MerchantQr,
@@ -114,7 +118,24 @@ export function createHttpApi(baseUrl: string, opts: HttpApiOptions = {}): HttpA
 
     if (!res.ok) throw await toApiError(res);
     if (res.status === 204) return undefined as T;
-    return (await res.json()) as T;
+    return absolutize((await res.json()) as T);
+  }
+
+  /** Les photos sont servies par l'API (« /v1/avatars/… ») : préfixer l'origine de l'API si elle est distincte. */
+  const origin = baseUrl.replace(/\/+$/, '');
+  function absolutize<T>(v: T): T {
+    if (!origin || v === null || typeof v !== 'object') return v;
+    if (Array.isArray(v)) {
+      v.forEach(absolutize);
+      return v;
+    }
+    const o = v as Record<string, unknown>;
+    for (const k of Object.keys(o)) {
+      const x = o[k];
+      if (k === 'avatarUrl' && typeof x === 'string' && x.startsWith('/')) o[k] = origin + x;
+      else if (x && typeof x === 'object') absolutize(x);
+    }
+    return v;
   }
 
   return {
@@ -147,6 +168,29 @@ export function createHttpApi(baseUrl: string, opts: HttpApiOptions = {}): HttpA
     async recentContacts() {
       return (await request<{ contacts: Contact[] }>('GET', '/contacts/recent')).contacts;
     },
+    updateProfile: (input) => request<PublicProfile>('PATCH', '/me', input),
+    setAvatar: (image) => request<PublicProfile>('PUT', '/me/avatar', { image }),
+    removeAvatar: () => request<PublicProfile>('DELETE', '/me/avatar'),
+    usernameAvailable: (u) => request<UsernameAvailability>('GET', `/users/username-available?username=${encodeURIComponent(u)}`),
+    lookupUser: (u) => request<UserLookup>('GET', `/users/lookup?username=${encodeURIComponent(u)}`),
+    async listFavorites() {
+      return (await request<{ favorites: Favorite[] }>('GET', '/favorites')).favorites;
+    },
+    addFavorite: (input) => request<Favorite>('POST', '/favorites', input),
+    renameFavorite: (id, name) => request<Favorite>('PATCH', `/favorites/${encodeURIComponent(id)}`, { name }),
+    async removeFavorite(id) {
+      await request('DELETE', `/favorites/${encodeURIComponent(id)}`);
+    },
+    async pushKey() {
+      return (await request<{ publicKey: string }>('GET', '/push/key')).publicKey;
+    },
+    async subscribePush(sub) {
+      await request('POST', '/push/subscriptions', { endpoint: sub.endpoint, keys: sub.keys });
+    },
+    async unsubscribePush(endpoint) {
+      await request('DELETE', '/push/subscriptions', { endpoint });
+    },
+    testPush: () => request<{ devices: number }>('POST', '/push/test'),
     quote: (input) => request<Quote>('POST', '/quotes', input),
     createTransfer: (input, key) => request<Transfer>('POST', '/transfers', input, { 'Idempotency-Key': key }),
     listTransfers(cursor, limit = 20) {

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
+import { BrandMark, Wordmark } from '../design-system';
 import { useAuth } from '../state/auth';
 import s from './guards.module.css';
 
@@ -8,13 +9,10 @@ export const ONBOARDING_KEY = 'vc.onboarded';
 export function Splash() {
   return (
     <div className={s.splash} role="status" aria-label="Chargement">
-      <div className={s.logo} aria-hidden>
-        <span />
-        <span />
+      <div className={s.logo}>
+        <BrandMark size={84} elevated />
       </div>
-      <p className={s.word}>
-        Vira<b>Chap</b>
-      </p>
+      <Wordmark size="lg" withMark={false} />
     </div>
   );
 }

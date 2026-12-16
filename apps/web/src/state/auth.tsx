@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, onSessionEnded, type Me } from '../api';
+import { disablePush, syncPush } from '../lib/push';
 
 type Status = 'loading' | 'anonymous' | 'needsPin' | 'authenticated';
 
@@ -62,8 +63,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [reloadMe],
   );
 
+  // Session ouverte : l'abonnement push de cet appareil suit le compte connecté.
+  useEffect(() => {
+    if (status === 'authenticated') void syncPush(api);
+  }, [status]);
+
   const logout = useCallback(async () => {
     try {
+      // Plus de notifications pour ce compte sur cet appareil une fois déconnecté.
+      await disablePush(api).catch(() => undefined);
       await api.logout();
     } finally {
       setMe(null);

@@ -65,6 +65,14 @@ const EnvSchema = z.object({
   MERCHANT_QR_SECRET: optionalSecret,
 
   RECONCILER_INTERVAL_MS: z.coerce.number().int().default(30_000),
+
+  /** Web Push (VAPID). Générer avec : npx web-push generate-vapid-keys. En dev, générées et gardées dans .data/vapid.json. */
+  VAPID_PUBLIC_KEY: optionalSecret,
+  VAPID_PRIVATE_KEY: optionalSecret,
+  /** mailto: ou https: — Apple refuse les autres formes. */
+  VAPID_SUBJECT: optionalSecret,
+  /** Intervalle d'envoi des notifications en attente. -1 désactive (tests). */
+  NOTIFY_INTERVAL_MS: z.coerce.number().int().default(2_000),
   RATE_LIMIT_ENABLED: bool(true),
   SMS_PROVIDER: z.enum(['console']).default('console'),
 });
@@ -113,6 +121,8 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     if (e.PROVIDERS.some((p) => p.startsWith('mock'))) problems.push('mock provider is forbidden in production');
     if (!e.COOKIE_SECURE) problems.push('COOKIE_SECURE must be true in production');
     if (!e.PUBLIC_API_URL.startsWith('https://')) problems.push('PUBLIC_API_URL must be https in production');
+    if (!e.VAPID_PUBLIC_KEY || !e.VAPID_PRIVATE_KEY) problems.push('VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY are required in production (push notifications)');
+    if (!e.VAPID_SUBJECT || !/^(mailto:|https:\/\/)/.test(e.VAPID_SUBJECT)) problems.push('VAPID_SUBJECT must be a mailto: or https:// URL');
     if (e.PROVIDERS.includes('moneroo')) {
       if (!e.MONEROO_SECRET_KEY) problems.push('MONEROO_SECRET_KEY missing');
       if (!e.MONEROO_WEBHOOK_SECRET || e.MONEROO_WEBHOOK_SECRET.length < 16) problems.push('MONEROO_WEBHOOK_SECRET missing/weak');

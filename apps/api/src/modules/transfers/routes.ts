@@ -4,6 +4,7 @@ import type { AppContext } from '../../context.js';
 import { canonicalJson, sha256Hex } from '../../lib/crypto.js';
 import { badRequest } from '../../lib/errors.js';
 import { amountSchema, msisdnSchema, networkSchema, parse, pinSchema } from '../../lib/validation.js';
+import { publicProfile, resolveRecipient } from '../profiles/service.js';
 import { makeAuthenticate, requireUser } from '../auth/routes.js';
 import { verifyPin } from '../auth/service.js';
 import {
@@ -67,8 +68,27 @@ export async function transferRoutes(app: FastifyInstance, { ctx }: { ctx: AppCo
   const rl = (max: number) => ({ rateLimit: { max, timeWindow: '1 minute' } });
 
   app.post('/quotes', { preHandler: authenticate, config: rl(30) }, async (req, reply) => {
-    const body = parse(z.object({ amount: amountSchema, from: networkSchema, to: networkSchema, recipientMsisdn: msisdnSchema }), req.body);
-    const q = await createQuote(ctx, requireUser(req), body);
+    const body = parse(
+      z
+        .object({
+          amount: amountSchema,
+          from: networkSchema,
+          to: networkSchema,
+          recipientMsisdn: msisdnSchema.optional(),
+          recipientUsername: z.string().min(1).max(40).optional(),
+        })
+        .refine((b) => !!b.recipientMsisdn !== !!b.recipientUsername, 'Indiquez un numéro ou un pseudo'),
+      req.body,
+    );
+    const userId = requireUser(req);
+    if (body.recipientUsername) {
+      // Envoi par pseudo : le serveur choisit le numéro du destinataire sur le réseau d'arrivée.
+      const r = await resolveRecipient(ctx, userId, body.recipientUsername, body.to);
+      const q = await createQuote(ctx, userId, { ...body, recipientMsisdn: r.msisdn, recipientUserId: r.user.id });
+      reply.code(201);
+      return quoteView(q, publicProfile(r.user));
+    }
+    const q = await createQuote(ctx, userId, { ...body, recipientMsisdn: body.recipientMsisdn! });
     reply.code(201);
     return quoteView(q);
   });

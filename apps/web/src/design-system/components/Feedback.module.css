@@ -6,20 +6,20 @@
   animation: shimmer 1.4s var(--ease-in-out) infinite;
 }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
-.row { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4); min-height: 64px; }
+.row { display: flex; align-items: center; gap: var(--s-3); padding: 10px var(--s-4); min-height: 60px; }
 .rowText { display: flex; flex-direction: column; gap: 8px; flex: 1; }
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s-2); padding: var(--s-10) var(--s-6); }
 .emptyIcon {
   display: grid;
   place-items: center;
-  width: 72px;
-  height: 72px;
+  width: 64px;
+  height: 64px;
   margin-bottom: var(--s-2);
-  border-radius: 24px;
-  background: var(--c-accent);
-  color: var(--c-on-accent);
-  transform: rotate(-6deg);
+  border-radius: 50%;
+  background: var(--c-surface-3);
+  color: var(--c-text-3);
 }
-.emptyIcon svg { width: 32px; height: 32px; }
-.emptyTitle { font-size: var(--fs-lg); font-weight: var(--fw-bold); }
-.emptyDesc { color: var(--c-text-3); font-size: var(--fs-sm); max-width: 280px; margin-bottom: var(--s-2); }
+.emptyIcon svg { width: 30px; height: 30px; }
+.emptyTitle { font-size: var(--fs-xl); font-weight: var(--fw-semibold); letter-spacing: -0.02em; }
+.emptyDesc { color: var(--c-text-2); font-size: var(--fs-md); max-width: 280px; margin-bottom: var(--s-3); }
+

@@ -24,6 +24,12 @@ export const users = pgTable('users', {
   pinHash: text('pin_hash'),
   pinFailedAttempts: integer('pin_failed_attempts').notNull().default(0),
   pinLockedUntil: ts('pin_locked_until'),
+  /** Pseudo public (minuscules, unique) : permet de recevoir de l'argent sans communiquer son numéro. */
+  username: text('username').unique(),
+  displayName: text('display_name'),
+  /** Photo de profil (data URL JPEG/PNG/WebP, redimensionnée côté client, ≤ ~150 Ko). */
+  avatar: text('avatar'),
+  avatarUpdatedAt: ts('avatar_updated_at'),
   createdAt: createdAt(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
@@ -70,6 +76,26 @@ export const wallets = pgTable(
   (t) => [uniqueIndex('wallet_user_msisdn_uq').on(t.userId, t.msisdn)],
 );
 
+/**
+ * Contacts favoris d'un utilisateur : soit un numéro (msisdn + réseau), soit un autre utilisateur (pseudo).
+ */
+export const favorites = pgTable(
+  'favorites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    name: text('name').notNull(),
+    msisdn: text('msisdn'),
+    network: text('network', { enum: ['TMONEY', 'FLOOZ'] }),
+    contactUserId: uuid('contact_user_id').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('favorites_user_msisdn_uq').on(t.userId, t.msisdn).where(sql`${t.msisdn} is not null`),
+    uniqueIndex('favorites_user_contact_uq').on(t.userId, t.contactUserId).where(sql`${t.contactUserId} is not null`),
+  ],
+);
+
 export const merchants = pgTable('merchants', {
   id: uuid('id').primaryKey().defaultRandom(),
   ownerUserId: uuid('owner_user_id').notNull().references(() => users.id),
@@ -98,6 +124,8 @@ export const quotes = pgTable('quotes', {
   fromNetwork: text('from_network', { enum: ['TMONEY', 'FLOOZ'] }).notNull(),
   toNetwork: text('to_network', { enum: ['TMONEY', 'FLOOZ'] }).notNull(),
   recipientMsisdn: text('recipient_msisdn').notNull(),
+  /** Destinataire désigné par son pseudo : son numéro n'est jamais renvoyé à l'expéditeur. */
+  recipientUserId: uuid('recipient_user_id').references(() => users.id),
   expiresAt: ts('expires_at').notNull(),
   usedAt: ts('used_at'),
   createdAt: createdAt(),
@@ -131,6 +159,7 @@ export const transfers = pgTable(
     toNetwork: text('to_network', { enum: ['TMONEY', 'FLOOZ'] }).notNull(),
     sourceMsisdn: text('source_msisdn').notNull(),
     recipientMsisdn: text('recipient_msisdn').notNull(),
+    recipientUserId: uuid('recipient_user_id').references(() => users.id),
     /** Checkout URL returned by the collecting provider, if the customer must confirm there. */
     paymentUrl: text('payment_url'),
     failureReason: text('failure_reason'),
@@ -234,4 +263,54 @@ export const webhookEvents = pgTable(
     receivedAt: ts('received_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.provider, t.eventId] })],
+);
+
+/** Abonnements Web Push (un par appareil / navigateur). */
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    endpoint: text('endpoint').notNull().unique(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    userAgent: text('user_agent'),
+    lastSuccessAt: ts('last_success_at'),
+    failures: integer('failures').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index('push_subs_user_idx').on(t.userId)],
+);
+
+export const NOTIFICATION_EVENTS = [
+  'TRANSFER_COMPLETED',
+  'TRANSFER_FAILED',
+  'TRANSFER_REFUNDED',
+  'MONEY_RECEIVED',
+  'MERCHANT_PAYMENT_RECEIVED',
+  'TEST',
+] as const;
+export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
+
+/**
+ * File d'envoi des notifications (outbox) : écrite dans la MÊME transaction que le changement de statut,
+ * donc jamais de notification pour un transfert annulé, ni de notification perdue si l'envoi échoue.
+ */
+export const notificationOutbox = pgTable(
+  'notification_outbox',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    event: text('event', { enum: NOTIFICATION_EVENTS }).notNull(),
+    transferId: uuid('transfer_id').references(() => transfers.id),
+    attempts: integer('attempts').notNull().default(0),
+    lockedUntil: ts('locked_until'),
+    sentAt: ts('sent_at'),
+    lastError: text('last_error'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('notif_outbox_pending_idx').on(t.createdAt).where(sql`${t.sentAt} is null`),
+    uniqueIndex('notif_outbox_once_uq').on(t.userId, t.event, t.transferId),
+  ],
 );

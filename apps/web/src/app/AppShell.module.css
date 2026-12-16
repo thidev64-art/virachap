@@ -4,22 +4,18 @@
   max-width: var(--app-max);
   min-height: 100dvh;
   margin: 0 auto;
-  background:
-    radial-gradient(70% 38% at 105% -4%, var(--amb-1), transparent 70%),
-    radial-gradient(60% 34% at -10% 46%, var(--amb-2), transparent 70%),
-    radial-gradient(70% 36% at 110% 104%, var(--amb-3), transparent 70%),
-    var(--c-bg);
-  background-attachment: fixed;
+  background: var(--c-bg);
 }
 @media (min-width: 600px) {
-  .app { box-shadow: 0 0 0 1px var(--c-border), 0 30px 80px rgba(14, 15, 12, 0.12); }
+  .app { box-shadow: 0 0 0 0.5px var(--c-separator), 0 30px 80px rgba(0, 0, 0, 0.12); }
 }
+/* Entrée d'écran façon « push » iOS : léger glissement depuis la droite */
 .route {
   min-height: 100dvh;
-  animation: enter var(--dur-4) var(--ease-out) both;
+  animation: enter 380ms var(--ease-ios) backwards;
 }
 .app[data-tabbar] .route { padding-bottom: calc(var(--tabbar-h) + 40px + var(--safe-bottom)); }
 @keyframes enter {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0; transform: translateX(18px); }
 }
 .app[data-tabbar] { --footer-offset: calc(var(--tabbar-h) + 18px + var(--safe-bottom)); }

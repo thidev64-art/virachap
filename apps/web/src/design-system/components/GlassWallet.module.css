@@ -1,0 +1,194 @@
+/* ——— Portefeuille en cuir : paroi arrière · cartes · poche avant ——— */
+.wallet {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto 10px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  color: #fff;
+  isolation: isolate;
+  transition: height 620ms var(--ease-spring);
+}
+/* Ombre de contact au sol */
+.wallet::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 8%;
+  right: 8%;
+  bottom: -12px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(36, 19, 15, 0.45), rgba(36, 19, 15, 0) 70%);
+  filter: blur(8px);
+}
+:global([data-theme='dark']) .wallet::before { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0) 70%); }
+@media (prefers-color-scheme: dark) {
+  :global(:root:not([data-theme='light'])) .wallet::before { background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0) 70%); }
+}
+
+/* Paroi arrière */
+.back {
+  position: absolute;
+  cursor: pointer;
+  left: 0;
+  right: 0;
+  bottom: 40px;
+}
+.back svg { position: absolute; inset: 0; overflow: visible; }
+
+/* ——— Cartes : toujours insérées dans la poche ——— */
+.cards {
+  position: absolute;
+  left: 26px;
+  right: 26px;
+  bottom: 0;
+  z-index: 1;
+  perspective: 900px;
+  perspective-origin: 50% 100%;
+  pointer-events: none;
+}
+.cards .card {
+  --ease-card: cubic-bezier(0.2, 0.9, 0.25, 1);
+  top: calc(var(--s) * 13px + (3 - var(--n)) * 7px);
+  pointer-events: auto;
+  /* pivot au fond de la poche : les cartes s'ouvrent comme tenues par leur base */
+  transform-origin: 50% 100%;
+  transform: translate3d(0, 0, 0) rotateZ(0deg);
+  transition:
+    transform 760ms var(--ease-card),
+    top 520ms var(--ease-card),
+    box-shadow 600ms var(--ease-card);
+  transition-delay: calc((var(--n) - 1 - var(--s)) * 40ms);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 0 0 0.5px rgba(0, 0, 0, 0.18),
+    0 -1px 4px rgba(30, 14, 8, 0.16),
+    0 6px 14px rgba(30, 14, 8, 0.22);
+  animation: slideIn 820ms var(--ease-card) backwards;
+  animation-delay: calc(var(--s) * 90ms);
+}
+@media (hover: hover) {
+  .wallet:not(.open) .cards .card:hover { transform: translate3d(0, -6px, 0); }
+}
+/* Ouvert : éventail contenu, profondeur 3D, ombres plus longues */
+.open .cards .card {
+  transform: translate3d(var(--fx), var(--fy), var(--fz)) rotateZ(var(--fr));
+  transition-delay: calc(var(--s) * 45ms);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 0 0 0.5px rgba(0, 0, 0, 0.18),
+    0 -2px 8px rgba(30, 14, 8, 0.18),
+    0 16px 30px rgba(30, 14, 8, 0.3);
+}
+.open .cards .card:not(.active):active { transform: translate3d(var(--fx), calc(var(--fy) - 6px), var(--fz)) rotateZ(var(--fr)); }
+/* Reflet qui glisse selon l'orientation de la carte */
+.glint {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.24) 46%, rgba(255, 255, 255, 0.06) 54%, transparent 64%);
+  mix-blend-mode: soft-light;
+  opacity: 0.5;
+  transform: translateX(-38%);
+  transition: transform 900ms var(--ease-card), opacity 600ms ease;
+}
+.open .glint { opacity: 1; transform: translateX(var(--gx)); }
+.cards .ghost { background: rgba(255, 255, 255, 0.2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
+@keyframes slideIn {
+  from { transform: translate3d(0, 90px, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wallet,
+  .cards .card,
+  .glint { transition: none; animation: none; }
+}
+
+/* ——— Poche avant ——— */
+.pocket {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  /* ombre portée sur les cartes à l'entrée de la poche + ombre propre */
+  filter: drop-shadow(0 -2px 3px rgba(24, 10, 6, 0.45)) drop-shadow(0 10px 16px rgba(36, 19, 15, 0.3));
+}
+.shape { position: absolute; inset: 0; overflow: visible; }
+.edge { fill: none; stroke-opacity: 0.85; stroke-width: 1.8; }
+.thickness { fill: none; stroke-width: 3; stroke-opacity: 0.9; stroke-linecap: round; }
+.creases path { fill: none; stroke-width: 2.4; stroke-opacity: 0.32; stroke-linecap: round; }
+.creasesHi path { fill: none; stroke-width: 1.6; stroke-opacity: 0.16; stroke-linecap: round; }
+.stitch { fill: none; stroke-opacity: 0.92; stroke-width: 1.25; stroke-dasharray: 5 3.6; stroke-linecap: round; }
+.stitchShadow { fill: none; stroke: rgba(20, 8, 4, 0.55); stroke-width: 2; stroke-dasharray: 5 3.6; stroke-linecap: round; transform: translateY(0.8px); }
+.lip { fill: none; stroke: rgba(255, 226, 196, 0.42); stroke-width: 2.2; stroke-linecap: round; }
+.lipCore { fill: none; stroke: rgba(255, 232, 210, 0.3); stroke-width: 0.8; stroke-linecap: round; }
+
+.content {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  padding: 28px 16px 16px 22px;
+}
+.label {
+  font-size: 15px;
+  font-weight: var(--fw-semibold);
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
+}
+.amount {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 2px;
+  font-family: var(--font-rounded);
+  font-size: 34px;
+  font-weight: var(--fw-heavy);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+.amount small { font-size: 15px; font-weight: var(--fw-bold); letter-spacing: 0; opacity: 0.85; }
+
+.actions { display: flex; align-items: center; gap: 10px; }
+.spacer { flex: 1; }
+
+/* Boutons en verre posés sur le cuir */
+.pill,
+.round {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.1));
+  -webkit-backdrop-filter: blur(10px) saturate(160%);
+  backdrop-filter: blur(10px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.5),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.2),
+    0 4px 10px rgba(10, 2, 30, 0.22);
+  transition: transform 260ms var(--ease-spring), filter 200ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.pill:active,
+.round:active { transform: scale(1.06); filter: brightness(1.12); }
+.pill {
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px 0 16px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: var(--fw-semibold);
+}
+.pill svg { width: 18px; height: 18px; }
+.round { width: 44px; height: 44px; border-radius: 50%; flex: none; }
+.round svg { width: 20px; height: 20px; }
+.pill:focus-visible,
+.round:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

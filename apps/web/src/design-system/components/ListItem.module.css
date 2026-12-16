@@ -1,30 +1,97 @@
-.group { background: var(--c-surface); border-radius: var(--r-lg); padding: var(--s-1) 0; box-shadow: var(--sh-1); overflow: hidden; }
-.group > .item:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  left: 72px;
-  right: var(--s-4);
-  bottom: 0;
-  height: 1px;
-  background: var(--c-border);
+/* Groupe « inset grouped » */
+.group {
+  overflow: hidden;
+  border-radius: var(--r-lg);
+  background: var(--c-surface);
 }
+
+/* Cellule : la marge gauche est sur la cellule, le séparateur sur la zone de texte,
+   exactement comme UITableViewCell (le trait commence après l'icône). */
 .item {
   position: relative;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: var(--s-3);
   width: 100%;
-  min-height: 64px;
-  padding: var(--s-3) var(--s-4);
+  min-height: 52px;
+  padding-left: var(--s-4);
   text-align: left;
+  font-size: var(--fs-body);
 }
-.interactive { transition: background-color var(--dur-1); }
-.interactive:hover { background: var(--c-surface-2); }
-.interactive:active { background: var(--c-surface-3); }
-.leading { display: inline-flex; flex: none; }
-.body { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 2px; }
-.title { font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.subtitle { font-size: var(--fs-sm); color: var(--c-text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.trailing { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
-.chevron { width: 18px; height: 18px; color: var(--c-text-3); flex: none; }
+.leading { display: inline-flex; align-items: center; flex: none; padding: 7px 0; }
+.main {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex: 1;
+  min-width: 0;
+  min-height: 52px;
+  padding: 12px var(--s-4) 12px 0;
+  box-shadow: inset 0 -0.5px 0 var(--c-separator);
+}
+.group > .item:last-child .main { box-shadow: none; }
+
+.interactive { transition: background-color 380ms; }
+.interactive:active { background: var(--c-pressed); transition-duration: 0ms; }
+@media (hover: hover) {
+  .interactive:hover { background: var(--c-surface-2); }
+  .interactive:active { background: var(--c-pressed); }
+}
+
+.body { display: flex; flex-direction: column; justify-content: center; min-width: 0; flex: 1; gap: 1px; }
+.centered { align-items: center; }
+.title { font-size: var(--fs-body); line-height: 1.29; letter-spacing: -0.024em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subtitle { font-size: var(--fs-md); line-height: 1.33; color: var(--c-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trailing {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  color: var(--c-text-2);
+  font-size: var(--fs-body);
+  text-align: right;
+}
+.chevron { width: 14px; height: 14px; margin-left: 2px; color: var(--c-text-3); opacity: 0.75; flex: none; }
 .danger { color: var(--c-danger); }
+.tinted { color: var(--c-tint); }
+.danger.tinted { color: var(--c-danger); }
+
+/* Section */
+.section { display: flex; flex-direction: column; margin-top: var(--s-6); }
+.sectionHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 22px;
+  padding: 0 var(--s-4) 8px;
+}
+.sectionTitle {
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  color: var(--c-text-2);
+}
+.sectionFoot { padding: 7px var(--s-4) 0; font-size: var(--fs-sm); line-height: 1.35; color: var(--c-text-2); }
+
+/* Pastille d'icône */
+.tile { display: inline-grid; place-items: center; flex: none; color: #fff; }
+.tile svg { width: 62%; height: 62%; }
+.tile-ink { background: #1c1c1e; color: var(--vc-lime-400); }
+.tile-lime { background: var(--vc-lime-400); color: var(--vc-ink-900); }
+.tile-green { background: #34c759; }
+.tile-blue { background: #007aff; }
+.tile-indigo { background: #5856d6; }
+.tile-orange { background: #ff9500; }
+.tile-red { background: #ff3b30; }
+.tile-gray { background: #8e8e93; }
+.tile-yellow { background: #ffcc00; color: #3a2c00; }
+.tile-teal { background: #30b0c7; }
+:root[data-theme='dark'] .tile-ink { background: #3a3a3c; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .tile-ink { background: #3a3a3c; }
+}
+

@@ -17,12 +17,18 @@ import { merchantRoutes } from './modules/merchant/routes.js';
 import { TransferProcessor } from './modules/transfers/processor.js';
 import { transferRoutes } from './modules/transfers/routes.js';
 import { walletRoutes } from './modules/wallets/routes.js';
+import { profileRoutes } from './modules/profiles/routes.js';
 import { webhookRoutes } from './modules/webhooks/routes.js';
+import { Notifier } from './modules/notifications/notifier.js';
+import { notificationRoutes } from './modules/notifications/routes.js';
+import { FakePushSender, type PushSender, resolveVapid, WebPushSender } from './modules/notifications/sender.js';
 import { createProviders, createRouter, MockProvider } from './providers/index.js';
 
 export interface BuildOptions {
   env?: Env;
   database?: Database;
+  /** Tests : remplace l'envoi réel vers Apple/Google. */
+  pushSender?: PushSender;
 }
 
 function loggerOptions(env: Env): FastifyServerOptions['logger'] {
@@ -81,6 +87,9 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
     ambiguousTimeoutMs: 15 * 60 * 1000,
     collectionTimeoutMs: 30 * 60 * 1000,
   });
+  const vapid = resolveVapid(env);
+  const push: PushSender = opts.pushSender ?? (env.isTest ? new FakePushSender() : new WebPushSender(vapid));
+  const notifier = new Notifier(database.db, push, env.APP_PUBLIC_URL, app.log);
   const ctx: AppContext = {
     env,
     database,
@@ -90,6 +99,9 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
     router,
     processor,
     tokens: new TokenService(database.db, env.JWT_SECRET, env.JWT_ISSUER, env.JWT_AUDIENCE),
+    notifier,
+    push,
+    vapidPublicKey: vapid.publicKey,
   };
   if (env.isProd) app.log.warn('Console SMS sender in use: configure a real SMS gateway before launch');
 
@@ -99,7 +111,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
   await app.register(cors, {
     origin: (origin, cb) => cb(null, !origin || origins.includes(origin)),
     credentials: true,
-    methods: ['GET', 'POST', 'DELETE'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
     exposedHeaders: ['X-Request-Id', 'Idempotent-Replayed', 'Retry-After'],
     maxAge: 600,
@@ -116,7 +128,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
 
   app.addHook('onSend', async (req, reply) => {
     reply.header('x-request-id', req.id);
-    reply.header('cache-control', 'no-store');
+    if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
   });
 
   // ---- errors: { error: { code, message, details? } } ----
@@ -151,9 +163,11 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
       await v1.register(healthRoutes, { ctx });
       await v1.register(authRoutes, { ctx });
       await v1.register(walletRoutes, { ctx });
+      await v1.register(profileRoutes, { ctx });
       await v1.register(transferRoutes, { ctx });
       await v1.register(merchantRoutes, { ctx });
       await v1.register(webhookRoutes, { ctx });
+      await v1.register(notificationRoutes, { ctx });
     },
     { prefix: '/v1' },
   );
@@ -168,8 +182,10 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
   }
 
   const stopReconciler = env.isTest ? () => undefined : startReconciler(processor, app.log, env.RECONCILER_INTERVAL_MS);
+  const stopNotifier = env.isTest ? () => undefined : notifier.start(env.NOTIFY_INTERVAL_MS);
   app.addHook('onClose', async () => {
     stopReconciler();
+    stopNotifier();
     for (const p of providers) if (p instanceof MockProvider) p.dispose();
     if (ownsDb) await database.close();
   });

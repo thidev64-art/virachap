@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { ArrowUpRight, Bell, Inbox, Plus, QrCode as QrIcon, Send } from '../../design-system/icons';
+import { ArrowUpRight, Bell, Inbox, KeyRound, Plus, QrCode as QrIcon, Send } from '../../design-system/icons';
 import type { Transfer, Wallet } from '../../api';
 import { Page } from '../../app/Page';
 import { TABS } from '../../app/AppShell';
@@ -7,14 +7,19 @@ import {
   AmountDisplay,
   Avatar,
   Badge,
+  BrandMark,
   Button,
   Card,
   EmptyState,
   IconButton,
   Input,
   LiquidTabBar,
+  GlassWallet,
+  IconTile,
   ListGroup,
   ListItem,
+  ListSection,
+  Switch,
   NetworkBadge,
   NetworkSwitcher,
   NumericKeypad,
@@ -29,6 +34,7 @@ import {
   StatusTimeline,
   TransactionRow,
   WalletPocket,
+  Wordmark,
   colorTokens,
   radiusTokens,
   shadowTokens,
@@ -39,6 +45,7 @@ import {
 import { applyAmountKey } from '../../lib/keypad';
 import type { Network } from '../../lib/network';
 import { buildTimeline } from '../../lib/status';
+import { InstallSheet, NotificationPreview, PushPromptSheet } from '../profile/Notifications';
 import s from './design.module.css';
 
 const WALLETS: Wallet[] = [
@@ -73,14 +80,30 @@ export function DesignSystem() {
   const [otp, setOtp] = useState('12');
   const [seg, setSeg] = useState<'a' | 'b' | 'c'>('a');
   const [sheet, setSheet] = useState(false);
+  const [pushSheet, setPushSheet] = useState<'prompt' | 'install' | null>(null);
   const [tab, setTab] = useState('home');
   const [loading, setLoading] = useState(false);
+  const [notif, setNotif] = useState(true);
 
   return (
     <Page title="Design system" back="/profil">
       <p className={s.intro}>
         Guide de style vivant de <b>ViraChap</b> : tokens et composants utilisés par l’application. Basculez le thème depuis le profil pour voir le mode sombre.
       </p>
+
+      <Section title="Marque et logo">
+        <div className={s.row}>
+          <BrandMark size={72} elevated />
+          <BrandMark size={48} elevated />
+          <BrandMark size={32} />
+          <BrandMark size={48} variant="vector" />
+        </div>
+        <div className={s.row}>
+          <Wordmark size="lg" />
+          <Wordmark size="md" />
+          <Wordmark size="sm" />
+        </div>
+      </Section>
 
       <Section title="Couleurs">
         {Object.entries(colorTokens).map(([group, vars]) => (
@@ -183,6 +206,10 @@ export function DesignSystem() {
         </div>
       </Section>
 
+      <Section title="GlassWallet (accueil)">
+        <GlassWallet wallets={WALLETS} label="Envoyé en décembre" amount={hidden ? '••••' : '125 000'} hidden={hidden} onToggleHidden={() => setHidden(!hidden)} onPrimary={() => undefined} onSecondary={() => undefined} />
+      </Section>
+
       <Section title="WalletPocket">
         <WalletPocket
           wallets={WALLETS}
@@ -227,6 +254,14 @@ export function DesignSystem() {
         <SegmentedControl label="Démo" value={seg} onChange={setSeg} options={[{ value: 'a', label: 'Tous' }, { value: 'b', label: 'Envoyés' }, { value: 'c', label: 'Reçus' }]} />
       </Section>
 
+      <Section title="Cellules iOS (ListSection, IconTile, Switch)">
+        <ListSection header="Réglages" footer="Note de bas de section, comme dans les Réglages iOS.">
+          <ListItem leading={<IconTile tone="red" icon={<Bell />} />} title="Notifications" trailing={<Switch label="Notifications" checked={notif} onChange={setNotif} />} />
+          <ListItem leading={<IconTile tone="blue" icon={<KeyRound />} />} title="Code PIN" trailing="4 chiffres" chevron onClick={() => undefined} />
+          <ListItem title="Se déconnecter" centered danger onClick={() => undefined} />
+        </ListSection>
+      </Section>
+
       <Section title="Listes et transactions">
         <ListGroup>
           {SAMPLE.map((t) => (
@@ -250,6 +285,16 @@ export function DesignSystem() {
         <Card className={s.center}>
           <QrCode value="virachap://pay?m=M-4821" size={180} label="QR de démonstration" />
         </Card>
+      </Section>
+
+      <Section title="Notifications push">
+        <NotificationPreview />
+        <div className={s.row}>
+          <Button variant="secondary" onClick={() => setPushSheet('prompt')}>Proposition d’activation</Button>
+          <Button variant="secondary" onClick={() => setPushSheet('install')}>Installer sur iPhone</Button>
+        </div>
+        <PushPromptSheet open={pushSheet === 'prompt'} onClose={() => setPushSheet(null)} />
+        <InstallSheet open={pushSheet === 'install'} onClose={() => setPushSheet(null)} />
       </Section>
 
       <Section title="Retours">

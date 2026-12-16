@@ -13,6 +13,8 @@ import {
   ApiError,
   type ApiClient,
   type Contact,
+  type Favorite,
+  type PublicProfile,
   type Merchant,
   type Quote,
   type Transfer,
@@ -32,7 +34,25 @@ interface Session {
   wallets: Wallet[];
   merchants: Merchant[];
   loggedIn: boolean;
+  username?: string | null;
+  displayName?: string | null;
+  /** data URL (le mock n'a pas de serveur de photos) */
+  avatar?: string | null;
+  favorites?: Favorite[];
 }
+
+/** Annuaire fictif pour tester l'envoi par pseudo (@kofi, @ama.d, @yao_t). */
+const DIRECTORY: Array<PublicProfile & { wallets: Partial<Record<Network, string>> }> = [
+  { username: 'kofi', displayName: 'Kofi Mensah', avatarUrl: null, wallets: { TMONEY: '+22890556611', FLOOZ: '+22899556611' } },
+  { username: 'ama.d', displayName: 'Ama Dzifa', avatarUrl: null, wallets: { FLOOZ: '+22898334455' } },
+  { username: 'yao_t', displayName: 'Yao Tchalla', avatarUrl: null, wallets: { TMONEY: '+22891778899' } },
+];
+const USERNAME_RE = /^[a-z][a-z0-9_.]{2,19}$/;
+const RESERVED = new Set(['admin', 'support', 'virachap', 'tmoney', 'flooz', 'moov', 'yas']);
+const normUser = (u: string) => u.trim().replace(/^@+/, '').toLowerCase();
+const maskMsisdn = (m: string) => `+228 •• •• ${m.slice(-4, -2)} ${m.slice(-2)}`;
+const publicOf = (d: (typeof DIRECTORY)[number]): PublicProfile => ({ username: d.username, displayName: d.displayName, avatarUrl: d.avatarUrl });
+const networksOf = (d: (typeof DIRECTORY)[number]) => (Object.keys(d.wallets) as Network[]).sort();
 
 const wait = (min = 250, max = 700) => new Promise((r) => setTimeout(r, min + Math.random() * (max - min)));
 
@@ -241,7 +261,7 @@ export function createMockApi(): ApiClient {
     }
   }
 
-  function makeQuote(s: Session, amount: number, from: Network, to: Network, recipientMsisdn: string, merchant = false): Quote {
+  function makeQuote(s: Session, amount: number, from: Network, to: Network, recipientMsisdn: string, merchant = false, user: PublicProfile | null = null): Quote {
     if (!Number.isInteger(amount) || amount < 100) fail(400, 'AMOUNT_TOO_LOW');
     if (amount > LIMITS.perTransaction) fail(400, 'AMOUNT_TOO_HIGH');
     if (usedToday() + amount + (merchant ? 0 : computeFee(amount)) > LIMITS.daily) fail(422, 'DAILY_LIMIT_EXCEEDED');
@@ -258,7 +278,8 @@ export function createMockApi(): ApiClient {
       receive: amount,
       from,
       to,
-      recipientMsisdn: recipient,
+      recipientMsisdn: user ? maskMsisdn(recipient) : recipient,
+      recipientUser: user,
       currency: 'XOF',
       expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
     };
@@ -288,6 +309,7 @@ export function createMockApi(): ApiClient {
       to: q.to,
       sourceMsisdn: source,
       recipientMsisdn: q.recipientMsisdn,
+      recipientUser: q.recipientUser ?? null,
       merchant,
       // Même parcours que l'agrégateur réel : page de confirmation qui revient sur l'app.
       paymentUrl: `${window.location.origin}/transfers/return?transferId=${id}`,
@@ -378,7 +400,16 @@ export function createMockApi(): ApiClient {
     async me() {
       await wait();
       const s = requireAuth();
-      return { id: 'u_' + s.phone.slice(-6), phone: s.phone, hasPin: !!s.pin, createdAt: s.createdAt, wallets: clone(s.wallets) };
+      return {
+        id: 'u_' + s.phone.slice(-6),
+        phone: s.phone,
+        hasPin: !!s.pin,
+        username: s.username ?? null,
+        displayName: s.displayName ?? null,
+        avatarUrl: s.avatar ?? null,
+        createdAt: s.createdAt,
+        wallets: clone(s.wallets),
+      };
     },
 
     async addWallet({ network, msisdn, label }) {
@@ -405,12 +436,152 @@ export function createMockApi(): ApiClient {
     async recentContacts() {
       await wait();
       requireAuth();
-      return CONTACTS.map((c, i) => ({ ...c, lastAt: new Date(Date.now() - i * 86_400_000).toISOString(), count: 5 - i }));
+      const kofi = DIRECTORY[0];
+      return [
+        { msisdn: maskMsisdn(kofi.wallets.FLOOZ!), network: 'FLOOZ' as Network, user: publicOf(kofi), lastAt: new Date(Date.now() - 3_600_000).toISOString(), count: 3 },
+        ...CONTACTS.map((c, i) => ({ ...c, user: null, lastAt: new Date(Date.now() - i * 86_400_000).toISOString(), count: 5 - i })),
+      ];
     },
 
-    async quote({ amount, from, to, recipientMsisdn }) {
+    async updateProfile({ displayName, username }) {
+      await wait();
+      const s = requireAuth();
+      if (username !== undefined) {
+        const u = normUser(username);
+        if (!USERNAME_RE.test(u) || RESERVED.has(u) || u.endsWith('.')) fail(400, 'USERNAME_INVALID');
+        if (DIRECTORY.some((d) => d.username === u)) fail(409, 'USERNAME_TAKEN');
+        s.username = u;
+      }
+      if (displayName !== undefined) s.displayName = displayName?.trim() || null;
+      saveSession(s);
+      return { username: s.username ?? '', displayName: s.displayName ?? null, avatarUrl: s.avatar ?? null };
+    },
+
+    async setAvatar(image) {
+      await wait(400, 800);
+      const s = requireAuth();
+      if (!/^data:image\/(jpeg|png|webp);base64,/.test(image) || image.length > 210_000) fail(400, 'AVATAR_INVALID');
+      s.avatar = image;
+      saveSession(s);
+      return { username: s.username ?? '', displayName: s.displayName ?? null, avatarUrl: image };
+    },
+
+    async removeAvatar() {
+      await wait();
+      const s = requireAuth();
+      s.avatar = null;
+      saveSession(s);
+      return { username: s.username ?? '', displayName: s.displayName ?? null, avatarUrl: null };
+    },
+
+    async usernameAvailable(raw) {
+      await wait(150, 300);
+      const s = requireAuth();
+      const u = normUser(raw);
+      if (u.length < 3) return { username: u, available: false, reason: 'Au moins 3 caractères' };
+      if (!/^[a-z]/.test(u)) return { username: u, available: false, reason: 'Doit commencer par une lettre' };
+      if (!USERNAME_RE.test(u) || u.endsWith('.')) return { username: u, available: false, reason: 'Lettres, chiffres, « _ » et « . » uniquement' };
+      if (RESERVED.has(u)) return { username: u, available: false, reason: 'Pseudo réservé' };
+      if (DIRECTORY.some((d) => d.username === u) && s.username !== u) return { username: u, available: false, reason: 'Déjà pris' };
+      return { username: u, available: true };
+    },
+
+    async lookupUser(raw) {
+      await wait(250, 500);
+      const s = requireAuth();
+      const u = normUser(raw);
+      if (s.username && s.username === u) {
+        return { username: u, displayName: s.displayName ?? null, avatarUrl: s.avatar ?? null, isMe: true, networks: [...new Set(s.wallets.map((w) => w.network))].sort() };
+      }
+      const d = DIRECTORY.find((x) => x.username === u);
+      if (!d) fail(404, 'USER_NOT_FOUND');
+      return { ...publicOf(d), isMe: false, networks: networksOf(d) };
+    },
+
+    async listFavorites() {
+      await wait(150, 350);
+      return clone(requireAuth().favorites ?? []);
+    },
+
+    async addFavorite({ name, msisdn, username }) {
+      await wait();
+      const s = requireAuth();
+      const favs = (s.favorites ??= []);
+      let f: Favorite;
+      if (username) {
+        const d = DIRECTORY.find((x) => x.username === normUser(username));
+        if (!d) fail(404, 'USER_NOT_FOUND');
+        if (favs.some((x) => x.user?.username === d.username)) fail(409, 'FAVORITE_EXISTS');
+        f = { id: uuid(), name: name?.trim() || d.displayName || `@${d.username}`, msisdn: null, network: null, user: { ...publicOf(d), networks: networksOf(d) }, createdAt: new Date().toISOString() };
+      } else {
+        const n = msisdn ? normalizeMsisdn(msisdn) : null;
+        if (!n) fail(400, 'VALIDATION_ERROR');
+        const network = detectNetwork(n);
+        if (!network) fail(400, 'UNKNOWN_NETWORK');
+        if (favs.some((x) => x.msisdn === n)) fail(409, 'FAVORITE_EXISTS');
+        f = { id: uuid(), name: name?.trim() || n, msisdn: n, network, user: null, createdAt: new Date().toISOString() };
+      }
+      favs.push(f);
+      saveSession(s);
+      return clone(f);
+    },
+
+    async renameFavorite(id, name) {
+      await wait();
+      const s = requireAuth();
+      const f = s.favorites?.find((x) => x.id === id);
+      if (!f) fail(404, 'FAVORITE_NOT_FOUND');
+      f.name = name.trim();
+      saveSession(s);
+      return clone(f);
+    },
+
+    async removeFavorite(id) {
+      await wait();
+      const s = requireAuth();
+      s.favorites = (s.favorites ?? []).filter((x) => x.id !== id);
+      saveSession(s);
+    },
+
+    // Démo : pas de serveur push ; la notification de test est affichée localement par le service worker.
+    async pushKey() {
+      return null;
+    },
+    async subscribePush() {
+      await wait(100, 200);
+    },
+    async unsubscribePush() {
+      await wait(100, 200);
+    },
+    async testPush() {
+      await wait(200, 400);
+      requireAuth();
+      const reg = await navigator.serviceWorker?.getRegistration();
+      await reg?.showNotification('Notifications activées', {
+        body: 'Vous serez prévenu à chaque envoi et à chaque argent reçu.',
+        icon: '/icon-192.png',
+        badge: '/badge-96.png',
+        tag: 'test',
+        lang: 'fr-FR',
+        data: { url: '/' },
+      });
+      return { devices: reg ? 1 : 0 };
+    },
+
+    async quote(input) {
       await wait(200, 450);
-      return clone(makeQuote(requireAuth(), amount, from, to, recipientMsisdn));
+      const s = requireAuth();
+      const { amount, from, to } = input;
+      if (input.recipientUsername) {
+        const u = normUser(input.recipientUsername);
+        if (s.username === u) fail(400, 'SELF_RECIPIENT');
+        const d = DIRECTORY.find((x) => x.username === u);
+        if (!d) fail(404, 'USER_NOT_FOUND');
+        const m = d.wallets[to];
+        if (!m) fail(422, 'RECIPIENT_NO_WALLET');
+        return clone(makeQuote(s, amount, from, to, m, false, publicOf(d)));
+      }
+      return clone(makeQuote(s, amount, from, to, input.recipientMsisdn!));
     },
 
     async createTransfer({ quoteId, sourceMsisdn, pin }, key) {

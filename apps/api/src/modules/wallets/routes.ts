@@ -7,6 +7,7 @@ import { users, wallets } from '../../db/schema.js';
 import { badRequest, conflict, notFound } from '../../lib/errors.js';
 import { msisdnSchema, networkSchema, parse } from '../../lib/validation.js';
 import { makeAuthenticate, requireUser } from '../auth/routes.js';
+import { avatarUrl } from '../profiles/service.js';
 import { recentContacts } from '../transfers/service.js';
 
 const MAX_WALLETS = 10;
@@ -26,7 +27,16 @@ export async function walletRoutes(app: FastifyInstance, { ctx }: { ctx: AppCont
     const [u] = await ctx.db.select().from(users).where(eq(users.id, userId));
     if (!u) throw notFound('USER_NOT_FOUND', 'Utilisateur introuvable');
     const ws = await ctx.db.select().from(wallets).where(eq(wallets.userId, userId)).orderBy(asc(wallets.createdAt));
-    return { id: u.id, phone: u.phone, hasPin: !!u.pinHash, createdAt: u.createdAt.toISOString(), wallets: ws.map(walletView) };
+    return {
+      id: u.id,
+      phone: u.phone,
+      hasPin: !!u.pinHash,
+      username: u.username,
+      displayName: u.displayName,
+      avatarUrl: avatarUrl(u),
+      createdAt: u.createdAt.toISOString(),
+      wallets: ws.map(walletView),
+    };
   });
 
   app.post('/wallets', { preHandler: authenticate }, async (req, reply) => {

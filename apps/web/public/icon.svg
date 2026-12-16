@@ -1,6 +1,76 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="128" fill="#0E0F0C"/>
-  <rect x="96" y="150" width="250" height="160" rx="36" fill="#FFC21A" transform="rotate(-10 221 230)"/>
-  <rect x="166" y="206" width="250" height="160" rx="36" fill="#1E5BFF" transform="rotate(6 291 286)"/>
-  <path d="M188 300l48 48 96-112" fill="none" stroke="#D4FF3A" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="64" y1="24" x2="448" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2E3034"/>
+      <stop offset="0.48" stop-color="#191A1C"/>
+      <stop offset="1" stop-color="#0D0E0F"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="64" y1="16" x2="448" y2="496" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.16"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="92" y1="152" x2="210" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F0D19B"/>
+      <stop offset="0.45" stop-color="#C9A265"/>
+      <stop offset="1" stop-color="#8B6837"/>
+    </linearGradient>
+    <linearGradient id="frost" x1="154" y1="112" x2="340" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="0.55" stop-color="#E5E4DE" stop-opacity="0.78"/>
+      <stop offset="1" stop-color="#B8B9B2" stop-opacity="0.68"/>
+    </linearGradient>
+    <linearGradient id="limeGlow" x1="256" y1="124" x2="346" y2="388" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#D4FF3A" stop-opacity="0.95"/>
+      <stop offset="0.5" stop-color="#E3FF6E"/>
+      <stop offset="1" stop-color="#C2F01F" stop-opacity="0.9"/>
+    </linearGradient>
+    <linearGradient id="glassFill" x1="224" y1="76" x2="430" y2="436" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="0.42" stop-color="#FFFFFF" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#0E0F0C" stop-opacity="0.34"/>
+    </linearGradient>
+    <linearGradient id="glassRim" x1="224" y1="72" x2="436" y2="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="0.42" stop-color="#FFFFFF" stop-opacity="0.36"/>
+      <stop offset="0.55" stop-color="#FFAE63" stop-opacity="0.88"/>
+      <stop offset="0.72" stop-color="#FFFFFF" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.75"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Obsidian squircle -->
+  <rect x="4" y="4" width="504" height="504" rx="116" fill="url(#bg)" stroke="url(#rim)" stroke-width="5"/>
+
+  <!-- Layer 1: Brushed champagne-gold rear card -->
+  <rect x="86" y="148" width="116" height="216" rx="30" fill="url(#gold)"/>
+  <rect x="87.5" y="149.5" width="113" height="213" rx="28.5" stroke="#FFF4DC" stroke-opacity="0.45" stroke-width="3"/>
+
+  <!-- Layer 2: Frosted pearl-white middle chevron-card with electric lime edge -->
+  <path
+    d="M180 112H252C269 112 284 121 293 135L352 230C362 246 362 266 352 282L293 377C284 391 269 400 252 400H180C160 400 144 384 144 364V148C144 128 160 112 180 112Z"
+    fill="url(#frost)"
+  />
+  <path
+    d="M250 118C266 118 280 126 288 139L346 232C355 247 355 265 346 280L288 373C280 386 266 394 250 394"
+    stroke="url(#limeGlow)"
+    stroke-width="11"
+    stroke-linecap="round"
+    filter="url(#glow)"
+  />
+
+  <!-- Layer 3: Sculpted Liquid Glass chevron -->
+  <path
+    d="M258 76H322C340 76 357 86 366 102L436 226C447 245 447 267 436 286L366 410C357 426 340 436 322 436H258C230 436 213 405 227 381L282 286C293 267 293 245 282 226L227 131C213 107 230 76 258 76Z"
+    fill="url(#glassFill)"
+    stroke="url(#glassRim)"
+    stroke-width="7"
+  />
 </svg>

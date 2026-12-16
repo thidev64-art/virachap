@@ -6,6 +6,9 @@ export interface SendDraft {
   /** Chiffres locaux du destinataire (8) */
   recipient: string;
   recipientName?: string | null;
+  /** Destinataire désigné par son pseudo (alors `recipient` est vide) */
+  recipientUsername?: string | null;
+  recipientAvatar?: string | null;
   /** Numéro source choisi (E.164) */
   sourceMsisdn?: string;
   amount: string;

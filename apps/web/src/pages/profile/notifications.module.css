@@ -1,0 +1,92 @@
+/* Aperçu « écran verrouillé » : fond d'écran + bannières en verre, comme sur iOS. */
+.preview {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  margin: 0 0 var(--s-5);
+  padding: var(--s-5) var(--s-3) var(--s-5);
+  border-radius: 30px;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 80% at 85% 0%, rgba(212, 255, 58, 0.38), transparent 55%),
+    radial-gradient(90% 70% at 0% 100%, rgba(255, 174, 99, 0.35), transparent 60%),
+    linear-gradient(160deg, #3a2a1f 0%, #1b1411 55%, #0e0f0c 100%);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+}
+
+.clock {
+  text-align: center;
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 56px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.25);
+}
+
+.stack { position: relative; padding-bottom: 10px; }
+
+.banner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 14px 11px 11px;
+  border-radius: 24px;
+  background: rgba(246, 246, 246, 0.72);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18), inset 0 0.5px 0 rgba(255, 255, 255, 0.8);
+  color: #000;
+  text-align: left;
+}
+
+.behind {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 0;
+  transform: translateY(10px) scale(0.93);
+  transform-origin: bottom center;
+  opacity: 0.55;
+}
+
+.bannerIcon { flex: none; width: 38px; height: 38px; border-radius: 9px; }
+.bannerText { flex: 1; min-width: 0; }
+.bannerTop { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); font-size: 15px; line-height: 20px; }
+.bannerTop b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bannerTop span { flex: none; font-size: 13px; color: rgba(60, 60, 67, 0.6); }
+.bannerBody { font-size: 15px; line-height: 20px; color: #000; letter-spacing: -0.01em; }
+
+.title { font-size: var(--fs-xl); font-weight: var(--fw-heavy); letter-spacing: var(--ls-tight); text-align: center; text-wrap: balance; }
+.lead { margin: var(--s-2) 0 var(--s-5); color: var(--c-text-2); text-align: center; text-wrap: pretty; }
+
+.steps { display: flex; flex-direction: column; gap: var(--s-3); margin: 0 0 var(--s-6); padding: 0; list-style: none; }
+.step { display: flex; align-items: flex-start; gap: var(--s-3); line-height: 1.4; }
+.stepNum {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--c-surface-3);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+}
+.glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0 2px;
+  vertical-align: -6px;
+  border-radius: 7px;
+  background: var(--c-surface-3);
+  color: var(--vc-ios-blue);
+}
+.glyph svg { width: 15px; height: 15px; }
+
+.tint { color: var(--c-tint); }

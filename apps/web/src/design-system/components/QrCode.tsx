@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { cx } from '../../lib/cx';
+import { BrandMark } from './BrandMark';
 import { Skeleton } from './Feedback';
 import s from './QrCode.module.css';
 
@@ -20,7 +21,7 @@ export function QrCode({ value, size = 220, label, className }: { value: string;
     <div className={cx(s.qr, className)} style={{ width: size, height: size }} role="img" aria-label={label}>
       {svg ? <div className={s.svg} dangerouslySetInnerHTML={{ __html: svg }} /> : <Skeleton width={size} height={size} radius={16} />}
       <span className={s.logo} aria-hidden>
-        V
+        <BrandMark size={40} />
       </span>
     </div>
   );

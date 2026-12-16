@@ -5,6 +5,8 @@ import type { SmsSender } from './lib/sms.js';
 import type { ProviderRouter } from './providers/router.js';
 import type { TransferProcessor } from './modules/transfers/processor.js';
 import type { TokenService } from './modules/auth/tokens.js';
+import type { Notifier } from './modules/notifications/notifier.js';
+import type { PushSender } from './modules/notifications/sender.js';
 
 export interface AppContext {
   env: Env;
@@ -15,4 +17,7 @@ export interface AppContext {
   router: ProviderRouter;
   processor: TransferProcessor;
   tokens: TokenService;
+  notifier: Notifier;
+  push: PushSender;
+  vapidPublicKey: string;
 }

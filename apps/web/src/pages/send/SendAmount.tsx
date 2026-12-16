@@ -28,6 +28,10 @@ export function SendAmount() {
   const to = otherNetwork(from);
   const { source, options } = useSource(from);
   const recipient = normalizeMsisdn(draft.recipient);
+  const username = draft.recipientUsername || null;
+  /** Destinataire du devis : pseudo (le serveur choisit son numéro) ou numéro saisi. */
+  const target = username ? { recipientUsername: username } : recipient ? { recipientMsisdn: recipient } : null;
+  const targetKey = username ? `@${username}` : recipient;
   const max = LIMITS.perTransaction;
   const [requote, setRequote] = useState(0);
 
@@ -44,7 +48,7 @@ export function SendAmount() {
   const idemKey = useRef<string>(uuid());
 
   useEffect(() => {
-    if (!recipient || debounced < MIN || debounced > max) {
+    if (!target || debounced < MIN || debounced > max) {
       setQuote(null);
       setQuoteError(null);
       return;
@@ -52,16 +56,16 @@ export function SendAmount() {
     let alive = true;
     setQuoting(true);
     api
-      .quote({ amount: debounced, from, to, recipientMsisdn: recipient })
+      .quote({ amount: debounced, from, to, ...target })
       .then((q) => alive && (setQuote(q), setQuoteError(null)))
       .catch((e) => alive && (setQuote(null), setQuoteError(errorMessage(e))))
       .finally(() => alive && setQuoting(false));
     return () => {
       alive = false;
     };
-  }, [debounced, from, to, recipient, max, requote]);
+  }, [debounced, from, to, targetKey, max, requote]);
 
-  if (!recipient) return <Navigate to="/envoyer" replace />;
+  if (!target) return <Navigate to="/envoyer" replace />;
 
   const fresh = quote && quote.amount === amount && new Date(quote.expiresAt).getTime() > Date.now() + 10_000;
   const tooLow = amount > 0 && amount < MIN;
@@ -91,7 +95,7 @@ export function SendAmount() {
     try {
       let q = quote;
       if (new Date(q.expiresAt).getTime() < Date.now() + 5_000) {
-        q = await api.quote({ amount, from, to, recipientMsisdn: recipient });
+        q = await api.quote({ amount, from, to, ...target });
         setQuote(q);
       }
       const t = await api.createTransfer({ quoteId: q.quoteId, sourceMsisdn: source.msisdn, pin }, idemKey.current);
@@ -117,10 +121,10 @@ export function SendAmount() {
   return (
     <Page title="Montant" back="/envoyer" className={s.amountPage}>
       <button type="button" className={s.recipient} onClick={() => navigate('/envoyer')} aria-label="Modifier le bénéficiaire">
-        <Avatar name={name || draft.recipient} size={48} network={to} />
+        <Avatar name={name || draft.recipient} src={draft.recipientAvatar} size={48} network={to} />
         <span className={s.recipientText}>
           <span className={s.recipientName}>{name || 'Bénéficiaire'}</span>
-          <span className={s.recipientNum}>{formatPhone(recipient)}</span>
+          <span className={s.recipientNum}>{username ? `@${username}` : formatPhone(recipient!)}</span>
         </span>
         <NetworkBadge network={to} size="sm" />
       </button>
@@ -187,7 +191,7 @@ export function SendAmount() {
               </span>
             </div>
             <dl className={s.recap}>
-              <div><dt>Bénéficiaire</dt><dd>{name ? `${name} · ` : ''}{formatPhone(recipient)}</dd></div>
+              <div><dt>Bénéficiaire</dt><dd>{username ? (name && name !== `@${username}` ? `${name} · @${username}` : `@${username}`) : `${name ? `${name} · ` : ''}${formatPhone(recipient!)}`}</dd></div>
               <div><dt>Depuis</dt><dd className={s.ddLogo}><NetworkLogo network={from} size={18} /> {NETWORK_META[from].label} {maskPhone(source.msisdn)}</dd></div>
               <div><dt>Montant</dt><dd>{formatAmount(quote.amount)}</dd></div>
               <div><dt>Frais</dt><dd>{formatAmount(quote.fee)}</dd></div>

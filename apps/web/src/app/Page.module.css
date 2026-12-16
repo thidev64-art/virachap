@@ -1,10 +1,92 @@
-.page { display: flex; flex-direction: column; min-height: 100dvh; padding: calc(var(--safe-top) + var(--s-3)) var(--page-x) var(--s-6); }
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: 0 var(--page-x) var(--s-6);
+}
 .withFooter { padding-bottom: 0; }
-.bar { display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; gap: var(--s-2); min-height: 52px; margin-bottom: var(--s-2); }
-.side { display: flex; align-items: center; }
+
+/* Barre iOS 26 : pas de fond, boutons de verre flottants,
+   « scroll edge effect » (fondu flouté) une fois le contenu défilé dessous */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: minmax(64px, 1fr) auto minmax(64px, 1fr);
+  align-items: center;
+  gap: var(--s-2);
+  min-height: calc(var(--navbar-h) + var(--safe-top) + 12px);
+  margin: 0 calc(-1 * var(--page-x));
+  padding: calc(var(--safe-top) + 6px) var(--page-x) 6px;
+}
+.bar::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -32px;
+  z-index: -1;
+  /* fond plein sous la barre d'état et la barre (rien ne transparaît), fondu seulement sous la barre */
+  background: linear-gradient(to bottom, var(--c-bg) calc(100% - 32px), transparent);
+  opacity: 0;
+  /* masqué pour de vrai au repos : Safari iOS dessine sinon un liseré du flou d'arrière-plan */
+  visibility: hidden;
+  transition: opacity var(--dur-3), visibility 0s linear var(--dur-3);
+  pointer-events: none;
+}
+.barScrolled::before { opacity: 1; visibility: visible; transition: opacity 120ms, visibility 0s; }
+.side { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
 .right { justify-content: flex-end; }
-.title { text-align: center; font-size: var(--fs-lg); font-weight: var(--fw-bold); letter-spacing: -0.02em; }
-.large { font-size: var(--fs-3xl); font-weight: var(--fw-heavy); margin: var(--s-2) 0 var(--s-5); }
+.title {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.024em;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity var(--dur-2), transform var(--dur-2) var(--ease-out);
+}
+.titleVisible { opacity: 1; transform: none; }
+
+/* Bouton retour : pastille de verre ronde (44 pt), chevron seul ou avec libellé */
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: var(--tap);
+  height: var(--tap);
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  color: var(--c-text);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-medium);
+  transition: transform 300ms var(--ease-spring-soft);
+}
+.back svg { width: 22px; height: 22px; margin-left: -2px; }
+.back:active { transform: scale(1.08); }
+
+/* Groupe d'actions : une seule capsule de verre partagée */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--tap);
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+}
+
+.large {
+  margin: 0 0 var(--s-4);
+  font-size: var(--fs-3xl);
+  font-weight: var(--fw-bold);
+  letter-spacing: 0.006em;
+  line-height: 1.2;
+}
+.sentinel { height: 1px; margin-bottom: -1px; }
 .content { display: flex; flex-direction: column; flex: 1; }
 .footer {
   position: sticky;
@@ -12,5 +94,8 @@
   z-index: 5;
   margin: var(--s-4) calc(-1 * var(--page-x)) 0;
   padding: var(--s-3) var(--page-x) calc(var(--s-4) + var(--safe-bottom));
-  background: linear-gradient(to top, var(--c-bg) 70%, transparent);
+  background: linear-gradient(to top, var(--c-bg) 60%, transparent);
 }
+
+/* Barre d'application (accueil) : avatar + salutation à gauche, actions rondes à droite */
+.appBar { display: flex; justify-content: space-between; gap: var(--s-3); min-height: calc(56px + var(--safe-top) + 12px); padding-top: calc(var(--safe-top) + 8px); padding-bottom: 8px; }

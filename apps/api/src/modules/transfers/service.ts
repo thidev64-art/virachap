@@ -5,6 +5,7 @@ import type { AppContext } from '../../context.js';
 import type { Tx } from '../../db/index.js';
 import { idempotencyKeys, merchants, quotes, transferEvents, transfers, users, wallets } from '../../db/schema.js';
 import { AppError, badRequest, conflict, notFound } from '../../lib/errors.js';
+import { maskMsisdn, profilesById, type PublicProfile } from '../profiles/service.js';
 import type { TransferRow } from './state.js';
 
 export type QuoteRow = typeof quotes.$inferSelect;
@@ -29,7 +30,7 @@ export function checkAmountLimits(amount: number) {
 export async function createQuote(
   ctx: AppContext,
   userId: string,
-  input: { amount: number; from: Network; to: Network; recipientMsisdn: string },
+  input: { amount: number; from: Network; to: Network; recipientMsisdn: string; recipientUserId?: string | null },
   tx?: Tx,
   merchant?: { id: string },
 ) {
@@ -55,13 +56,14 @@ export async function createQuote(
       fromNetwork: input.from,
       toNetwork: input.to,
       recipientMsisdn: input.recipientMsisdn,
+      recipientUserId: input.recipientUserId ?? null,
       expiresAt: new Date(Date.now() + QUOTE_TTL_MS),
     })
     .returning();
   return q!;
 }
 
-export const quoteView = (q: QuoteRow) => ({
+export const quoteView = (q: QuoteRow, recipientUser: PublicProfile | null = null) => ({
   quoteId: q.id,
   amount: q.amount,
   fee: q.fee,
@@ -69,7 +71,8 @@ export const quoteView = (q: QuoteRow) => ({
   receive: q.receive,
   from: q.fromNetwork,
   to: q.toNetwork,
-  recipientMsisdn: q.recipientMsisdn,
+  recipientMsisdn: q.recipientUserId ? maskMsisdn(q.recipientMsisdn) : q.recipientMsisdn,
+  recipientUser,
   currency: 'XOF' as const,
   expiresAt: q.expiresAt.toISOString(),
 });
@@ -150,6 +153,7 @@ export async function createTransfer(ctx: AppContext, a: CreateTransferArgs): Pr
         toNetwork: q.toNetwork,
         sourceMsisdn: a.sourceMsisdn,
         recipientMsisdn: q.recipientMsisdn,
+        recipientUserId: q.recipientUserId,
       })
       .returning();
     await tx.insert(transferEvents).values({ transferId: t!.id, fromStatus: null, toStatus: 'PENDING_COLLECTION', note: 'Transfert créé' });
@@ -168,7 +172,7 @@ export const lockQuote = (quoteId: string) => async (tx: Tx) => {
   return q;
 };
 
-export async function transferView(ctx: AppContext, t: TransferRow, withEvents: boolean) {
+export async function transferView(ctx: AppContext, t: TransferRow, withEvents: boolean, profiles?: Map<string, PublicProfile>) {
   let merchant: { id: string; name: string } | null = null;
   if (t.merchantId) {
     const [m] = await ctx.db.select({ id: merchants.id, name: merchants.name }).from(merchants).where(eq(merchants.id, t.merchantId));
@@ -186,7 +190,8 @@ export async function transferView(ctx: AppContext, t: TransferRow, withEvents: 
     from: t.fromNetwork,
     to: t.toNetwork,
     sourceMsisdn: t.sourceMsisdn,
-    recipientMsisdn: t.recipientMsisdn,
+    recipientMsisdn: t.recipientUserId ? maskMsisdn(t.recipientMsisdn) : t.recipientMsisdn,
+    recipientUser: t.recipientUserId ? ((profiles ?? (await profilesById(ctx.db, [t.recipientUserId]))).get(t.recipientUserId) ?? null) : null,
     merchant,
     paymentUrl: t.status === 'PENDING_COLLECTION' ? t.paymentUrl : null,
     failureReason: t.failureReason,
@@ -221,7 +226,8 @@ export async function listTransfers(ctx: AppContext, userId: string, cursor: str
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
   const nextCursor = rows.length > limit && last ? Buffer.from(`${last.createdAt.toISOString()}|${last.id}`).toString('base64url') : null;
-  return { items: await Promise.all(page.map((t) => transferView(ctx, t, false))), nextCursor };
+  const profiles = await profilesById(ctx.db, page.flatMap((t) => (t.recipientUserId ? [t.recipientUserId] : [])));
+  return { items: await Promise.all(page.map((t) => transferView(ctx, t, false, profiles))), nextCursor };
 }
 
 export async function recentContacts(ctx: AppContext, userId: string) {
@@ -229,13 +235,21 @@ export async function recentContacts(ctx: AppContext, userId: string) {
     .select({
       msisdn: transfers.recipientMsisdn,
       network: transfers.toNetwork,
+      userId: transfers.recipientUserId,
       lastAt: sql<Date>`max(${transfers.createdAt})`.as('last_at'),
       count: sql<number>`count(*)::int`,
     })
     .from(transfers)
     .where(and(eq(transfers.userId, userId), eq(transfers.type, 'P2P'), inArray(transfers.status, ['COMPLETED', 'PAYOUT_PENDING', 'COLLECTED', 'PENDING_COLLECTION'])))
-    .groupBy(transfers.recipientMsisdn, transfers.toNetwork)
+    .groupBy(transfers.recipientMsisdn, transfers.toNetwork, transfers.recipientUserId)
     .orderBy(desc(sql`max(${transfers.createdAt})`))
     .limit(10);
-  return rows.map((r) => ({ msisdn: r.msisdn, network: r.network, lastAt: new Date(r.lastAt).toISOString(), count: Number(r.count) }));
+  const profiles = await profilesById(ctx.db, rows.flatMap((r) => (r.userId ? [r.userId] : [])));
+  return rows.map((r) => ({
+    msisdn: r.userId ? maskMsisdn(r.msisdn) : r.msisdn,
+    network: r.network,
+    user: r.userId ? (profiles.get(r.userId) ?? null) : null,
+    lastAt: new Date(r.lastAt).toISOString(),
+    count: Number(r.count),
+  }));
 }

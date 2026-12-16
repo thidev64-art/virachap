@@ -11,6 +11,8 @@ import { History } from './pages/history/History';
 import { Home } from './pages/home/Home';
 import { Pay } from './pages/pay/Pay';
 import { ChangePin } from './pages/profile/ChangePin';
+import { EditProfile, SetupProfile } from './pages/profile/EditProfile';
+import { Favorites } from './pages/favorites/Favorites';
 import { MerchantMode } from './pages/profile/MerchantMode';
 import { Profile } from './pages/profile/Profile';
 import { Receive } from './pages/receive/Receive';
@@ -23,10 +25,11 @@ import { SendFlowProvider } from './state/sendFlow';
 import { Splash } from './app/guards';
 
 function PinGate() {
-  const { status } = useAuth();
+  const { status, me } = useAuth();
   if (status === 'loading') return <Splash />;
   if (status === 'anonymous') return <Navigate to="/connexion" replace />;
-  if (status === 'authenticated') return <Navigate to="/" replace />;
+  // PIN créé : nouvel utilisateur sans pseudo → étape « Votre profil ».
+  if (status === 'authenticated') return <Navigate to={me?.username ? '/' : '/connexion/profil'} replace />;
   return <CreatePin />;
 }
 
@@ -44,6 +47,7 @@ export function App() {
                   <Route path="/connexion/code" element={<Otp />} />
                 </Route>
                 <Route path="/connexion/pin" element={<PinGate />} />
+                <Route path="/connexion/profil" element={<RequireAuth><SetupProfile /></RequireAuth>} />
               </Route>
               <Route element={<RequireAuth><AppShell /></RequireAuth>}>
                 <Route index element={<Home />} />
@@ -55,6 +59,8 @@ export function App() {
                 <Route path="/recevoir" element={<Receive />} />
                 <Route path="/payer" element={<Pay />} />
                 <Route path="/profil" element={<Profile />} />
+                <Route path="/profil/modifier" element={<EditProfile />} />
+                <Route path="/favoris" element={<Favorites />} />
                 <Route path="/profil/pin" element={<ChangePin />} />
                 <Route path="/profil/marchand" element={<MerchantMode />} />
                 <Route path="/design" element={<DesignSystem />} />

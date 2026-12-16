@@ -80,6 +80,10 @@ describe('OTP', () => {
       loadEnv({ NODE_ENV: 'production', DATABASE_URL: 'postgres://x', JWT_SECRET: 'change-me-change-me-change-me-change-me', PROVIDERS: 'mock' }),
     ).toThrow(/JWT_SECRET/);
     const strong = 'k3J9vQ2mX7pL4tR8wZ1nB6cF0hD5gY2s';
+    const { generateVAPIDKeys } = await import('web-push');
+    const k = generateVAPIDKeys();
+    const vapid = { VAPID_PUBLIC_KEY: k.publicKey, VAPID_PRIVATE_KEY: k.privateKey, VAPID_SUBJECT: 'https://virachap.tg' };
+    expect(() => loadEnv({ NODE_ENV: 'production', DATABASE_URL: 'postgres://x' })).toThrow(/VAPID/);
     const env = loadEnv({
       NODE_ENV: 'production',
       DATABASE_URL: 'postgres://unused',
@@ -90,6 +94,7 @@ describe('OTP', () => {
       PROVIDERS: 'moneroo',
       MONEROO_SECRET_KEY: 'sk_test',
       MONEROO_WEBHOOK_SECRET: 'whsec_0123456789abcdef',
+      ...vapid,
       LOG_LEVEL: 'silent',
     });
     const database = await openDatabase({ pgliteDir: 'memory' });

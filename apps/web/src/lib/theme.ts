@@ -18,7 +18,7 @@ export function applyTheme(pref: ThemePreference): void {
   const resolved = resolveTheme(pref);
   root.style.colorScheme = resolved;
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    m.setAttribute('content', resolved === 'dark' ? '#0B0C0A' : '#F2F2F4');
+    m.setAttribute('content', resolved === 'dark' ? '#000000' : '#F2F2F7');
   });
 }
 

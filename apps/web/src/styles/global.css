@@ -18,17 +18,30 @@ body {
   font-family: var(--font-sans);
   font-size: var(--fs-md);
   line-height: var(--lh-normal);
+  letter-spacing: var(--ls-body);
   color: var(--c-text);
   background: var(--c-bg);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior-y: none;
+  /* comportement « appli » : pas de sélection accidentelle ni de menu d'appui long */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input,
+textarea,
+[contenteditable],
+.selectable {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 h1, h2, h3, h4, p { margin: 0; }
-h1, h2, h3 { letter-spacing: var(--ls-tight); line-height: var(--lh-tight); }
-button, input, select, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; background: none; border: 0; padding: 0; }
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: var(--ls-tight); line-height: var(--lh-tight); }
+button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; touch-action: manipulation; }
 button:disabled { cursor: not-allowed; }
 a { color: inherit; text-decoration: none; }
 img, svg { display: block; }
@@ -49,16 +62,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 
-/* Fond décoratif sur grand écran, appli centrée */
+/* Grand écran : l'appli reste un « téléphone » centré, sur un fond neutre */
 @media (min-width: 600px) {
-  html {
-    background:
-      radial-gradient(60% 50% at 15% 10%, rgba(212, 255, 58, 0.28), transparent 60%),
-      radial-gradient(50% 40% at 85% 20%, rgba(30, 91, 255, 0.16), transparent 60%),
-      radial-gradient(50% 50% at 70% 95%, rgba(255, 194, 26, 0.22), transparent 60%),
-      var(--c-bg);
-    background-attachment: fixed;
-  }
+  html { background: color-mix(in srgb, var(--c-bg) 86%, #888); }
   body { background: transparent; }
 }
 
@@ -69,4 +75,16 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Matériau Liquid Glass (iOS 26) : verre clair, liseré lumineux, ombre portée douce */
+.lg {
+  background: var(--lg-bg);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow:
+    inset 0 1px 0.5px var(--lg-rim),
+    inset 0 0 0 0.5px var(--lg-rim),
+    0 0 0 0.5px var(--lg-edge),
+    var(--lg-shadow);
 }

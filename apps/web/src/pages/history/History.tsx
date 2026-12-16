@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { History as HistoryIcon } from '../../design-system/icons';
 import { useMyNumbers } from '../../state/auth';
 import { directionOf } from '../../lib/transfer';
 import { api, errorMessage, type Transfer } from '../../api';
 import { Page } from '../../app/Page';
-import { Button, EmptyState, ListGroup, SegmentedControl, Sheet, SkeletonRow, TransactionRow } from '../../design-system';
+import { Button, EmptyState, ListGroup, ListSection, SegmentedControl, Sheet, SkeletonRow, TransactionRow } from '../../design-system';
 import { formatMonth, monthKey } from '../../lib/format';
 import { TransferDetail } from './TransferDetail';
 import s from './history.module.css';
@@ -34,6 +35,8 @@ export function History() {
   const [filter, setFilter] = useState<Filter>('all');
   const [detail, setDetail] = useState<Transfer | null>(null);
   const mine = useMyNumbers();
+  const [params, setParams] = useSearchParams();
+  const openId = params.get('t');
 
   const load = async (c: string | null) => {
     c ? setMore(true) : setLoading(true);
@@ -54,6 +57,32 @@ export function History() {
     load(null);
   }, []);
 
+  // Ouvert depuis une notification : /historique?t=<id> affiche directement le détail.
+  useEffect(() => {
+    if (!openId) return;
+    let alive = true;
+    api.getTransfer(openId).then((t) => alive && setDetail(t), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [openId]);
+
+  // Notification reçue pendant que l'appli est ouverte : on rafraîchit la liste.
+  useEffect(() => {
+    const sw = navigator.serviceWorker;
+    if (!sw) return;
+    const onMsg = (e: MessageEvent) => {
+      if ((e.data as { type?: string } | null)?.type === 'vc:push') load(null);
+    };
+    sw.addEventListener('message', onMsg);
+    return () => sw.removeEventListener('message', onMsg);
+  }, []);
+
+  const closeDetail = () => {
+    setDetail(null);
+    if (openId) setParams({}, { replace: true });
+  };
+
   const groups = useMemo(() => {
     const map = new Map<string, { label: string; items: Transfer[] }>();
     for (const t of items.filter((x) => matches(x, filter, mine))) {
@@ -66,7 +95,7 @@ export function History() {
 
   return (
     <Page largeTitle="Historique">
-      <SegmentedControl label="Filtrer les opérations" options={FILTERS} value={filter} onChange={setFilter} className={s.filters} />
+      <SegmentedControl label="Filtrer les opérations" options={FILTERS} value={filter} onChange={setFilter} />
       {loading ? (
         <ListGroup>
           {Array.from({ length: 6 }, (_, i) => (
@@ -79,22 +108,19 @@ export function History() {
         <EmptyState icon={<HistoryIcon />} title="Rien à afficher" description="Aucune opération ne correspond à ce filtre." />
       ) : (
         groups.map((g) => (
-          <section key={g.label} className={s.group} aria-label={g.label}>
-            <h2 className={s.month}>{g.label}</h2>
-            <ListGroup>
-              {g.items.map((t) => (
-                <TransactionRow key={t.id} transfer={t} mine={mine} onClick={() => setDetail(t)} />
-              ))}
-            </ListGroup>
-          </section>
+          <ListSection key={g.label} header={g.label} className={s.group}>
+            {g.items.map((t) => (
+              <TransactionRow key={t.id} transfer={t} mine={mine} onClick={() => setDetail(t)} />
+            ))}
+          </ListSection>
         ))
       )}
       {!loading && cursor && (
-        <Button variant="pill" block loading={more} onClick={() => load(cursor)} className={s.moreBtn}>
+        <Button variant="secondary" block loading={more} onClick={() => load(cursor)} className={s.moreBtn}>
           Charger plus
         </Button>
       )}
-      <Sheet open={!!detail} onClose={() => setDetail(null)} title="Détail de l’opération">
+      <Sheet open={!!detail} onClose={closeDetail} title="Détail de l’opération">
         {detail && <TransferDetail transfer={detail} />}
       </Sheet>
     </Page>

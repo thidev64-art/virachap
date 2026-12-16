@@ -3,6 +3,7 @@ import { cx } from '../../lib/cx';
 import { detectNetwork, toLocalDigits } from '../../lib/network';
 import { formatPhone } from '../../lib/format';
 import { NetworkBadge } from './Badge';
+import { TogoFlag } from './TogoFlag';
 import s from './Input.module.css';
 
 export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'> {
@@ -75,11 +76,7 @@ export const PhoneInput = forwardRef<HTMLInputElement, PhoneInputProps>(function
       onChange={(e) => onChange(toLocalDigits(e.target.value))}
       leading={
         <span className={s.prefix}>
-          <span className={s.flag} aria-hidden>
-            <i />
-            <i />
-            <i />
-          </span>
+          <TogoFlag width={24} className={s.flag} />
           +228
         </span>
       }

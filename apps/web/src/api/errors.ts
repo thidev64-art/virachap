@@ -54,6 +54,18 @@ const MESSAGES: Record<string, string | ((d: Details) => string)> = {
   IDEMPOTENCY_KEY_REQUIRED: 'Requête incomplète. Réessayez.',
   IDEMPOTENCY_KEY_REUSED: 'Cette opération a déjà été envoyée avec d’autres données.',
   NOT_FOUND: 'Élément introuvable.',
+  // Profil, pseudo, favoris
+  USERNAME_INVALID: 'Pseudo invalide : 3 à 20 caractères, lettres, chiffres, « _ » ou « . ».',
+  USERNAME_TAKEN: 'Ce pseudo est déjà pris.',
+  AVATAR_INVALID: 'Photo invalide ou trop lourde.',
+  USER_NOT_FOUND: 'Aucun utilisateur avec ce pseudo.',
+  SELF_RECIPIENT: 'C’est votre propre pseudo.',
+  RECIPIENT_NO_WALLET: 'Ce destinataire ne reçoit pas sur ce réseau.',
+  FAVORITE_EXISTS: 'Déjà dans vos favoris.',
+  FAVORITE_NOT_FOUND: 'Favori introuvable.',
+  TOO_MANY_FAVORITES: 'Nombre maximal de favoris atteint (50).',
+  SELF_FAVORITE: 'Vous ne pouvez pas vous ajouter vous-même.',
+  UNKNOWN_NETWORK: 'Préfixe non reconnu : ni T-Money ni Flooz.',
   // Marchand
   MERCHANT_NOT_FOUND: 'Aucun compte marchand.',
   QR_INVALID: 'QR code invalide.',

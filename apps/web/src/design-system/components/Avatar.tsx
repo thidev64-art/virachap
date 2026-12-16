@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { cx } from '../../lib/cx';
 import { initials } from '../../lib/format';
 import type { Network } from '../../lib/network';
+import { Person } from '../icons';
 import { NetworkLogo } from './NetworkLogo';
 import s from './Avatar.module.css';
 
@@ -21,7 +23,10 @@ function hash(str: string): number {
 }
 
 export interface AvatarProps {
+  /** Nom affiché, pseudo ou numéro (sert aussi à choisir la couleur) */
   name: string;
+  /** Photo de profil */
+  src?: string | null;
   size?: number;
   network?: Network | null;
   className?: string;
@@ -29,15 +34,29 @@ export interface AvatarProps {
   ring?: boolean;
 }
 
-export function Avatar({ name, size = 44, network, className, ring }: AvatarProps) {
+/**
+ * Photo si disponible ; sinon initiales du nom ; sinon (numéro seul, pas de nom) une silhouette :
+ * on n'affiche jamais de chiffres tirés du numéro.
+ */
+export function Avatar({ name, src, size = 44, network, className, ring }: AvatarProps) {
+  const [broken, setBroken] = useState<string | null>(null);
   const [bg, fg] = HUES[hash(name) % HUES.length];
+  const clean = name.trim().replace(/^@/, '');
+  const isNumber = !clean || /^\+?[\d\s•]+$/.test(clean);
+  const photo = src && broken !== src ? src : null;
   return (
     <span
       className={cx(s.avatar, ring && s.ring, className)}
       style={{ width: size, height: size, background: bg, color: fg, fontSize: Math.round(size * 0.36) }}
       aria-hidden
     >
-      {initials(name)}
+      {photo ? (
+        <img className={s.photo} src={photo} alt="" draggable={false} onError={() => setBroken(photo)} />
+      ) : isNumber ? (
+        <Person size={Math.round(size * 0.5)} className={s.person} />
+      ) : (
+        initials(clean)
+      )}
       {network && <NetworkLogo network={network} size={Math.max(16, Math.round(size * 0.4))} ring className={s.dot} />}
     </span>
   );

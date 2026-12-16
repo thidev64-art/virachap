@@ -1,4 +1,4 @@
-.amount { display: inline-flex; align-items: baseline; gap: 0.18em; font-weight: var(--fw-heavy); letter-spacing: -0.04em; line-height: 1; white-space: nowrap; }
+.amount { display: inline-flex; align-items: baseline; gap: 0.18em; font-weight: var(--fw-heavy); letter-spacing: -0.03em; line-height: 1; white-space: nowrap; }
 .value { display: inline-block; }
 .xl .value { animation: bump var(--dur-3) var(--ease-spring); }
 .sm { font-size: var(--fs-lg); letter-spacing: -0.02em; }

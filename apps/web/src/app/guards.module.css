@@ -1,8 +1,17 @@
-.splash { display: grid; place-content: center; justify-items: center; gap: var(--s-4); min-height: 100dvh; }
-.logo { position: relative; width: 84px; height: 64px; }
-.logo span { position: absolute; width: 60px; height: 40px; border-radius: 12px; animation: float 1.6s var(--ease-in-out) infinite alternate; }
-.logo span:first-child { left: 0; top: 0; background: var(--c-tmoney); transform: rotate(-10deg); }
-.logo span:last-child { right: 0; bottom: 0; background: var(--c-flooz); transform: rotate(8deg); animation-delay: 0.3s; }
-.word { font-size: var(--fs-xl); font-weight: var(--fw-heavy); letter-spacing: -0.03em; }
-.word b { color: var(--c-accent-text); font-weight: inherit; }
-@keyframes float { to { translate: 0 -6px; } }
+.splash {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--s-4);
+  min-height: 100dvh;
+}
+
+.logo {
+  animation: float 1.8s var(--ease-in-out) infinite alternate;
+}
+
+@keyframes float {
+  to {
+    translate: 0 -6px;
+  }
+}

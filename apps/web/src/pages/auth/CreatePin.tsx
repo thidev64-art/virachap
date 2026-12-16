@@ -35,8 +35,8 @@ export function CreatePin() {
       await api.setPin(pin);
       haptic('success');
       await reloadMe();
-      toast.show('PIN créé. Bienvenue sur ViraChap !', 'success');
-      navigate('/', { replace: true });
+      toast.show('PIN créé', 'success');
+      navigate('/connexion/profil', { replace: true });
     } catch (e) {
       setError(errorMessage(e));
       setFirst(null);

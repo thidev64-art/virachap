@@ -24,29 +24,65 @@ export interface Wallet {
   label: string;
 }
 
+/** Profil public d'un utilisateur (pseudo, nom, photo). Jamais de numéro. */
+export interface PublicProfile {
+  username: string;
+  displayName: string | null;
+  /** URL absolue (ou relative à l'origine) de la photo ; null si aucune */
+  avatarUrl: string | null;
+}
+
+/** GET /users/lookup */
+export interface UserLookup extends PublicProfile {
+  isMe: boolean;
+  /** Réseaux sur lesquels il peut recevoir */
+  networks: Network[];
+}
+
+/** GET /users/username-available */
+export interface UsernameAvailability {
+  username: string;
+  available: boolean;
+  reason?: string;
+}
+
+/** Élément de GET /favorites → { favorites } : un numéro, ou un utilisateur (pseudo). */
+export interface Favorite {
+  id: string;
+  name: string;
+  msisdn: string | null;
+  network: Network | null;
+  user: (PublicProfile & { networks: Network[] }) | null;
+  createdAt: string;
+}
+
 /** GET /me */
 export interface Me {
   id: string;
   phone: string;
   hasPin: boolean;
+  username: string | null;
+  displayName: string | null;
+  avatarUrl: string | null;
   createdAt: string;
   wallets: Wallet[];
 }
 
 /** Élément de GET /contacts/recent → { contacts } */
 export interface Contact {
+  /** Masqué (« +228 •• •• 50 87 ») quand le contact est un utilisateur désigné par pseudo */
   msisdn: string;
   network: Network;
+  user: PublicProfile | null;
   lastAt: string;
   count: number;
 }
 
-export interface QuoteRequest {
-  amount: number;
-  from: Network;
-  to: Network;
-  recipientMsisdn: string;
-}
+/** Un numéro OU un pseudo. */
+export type QuoteRequest = { amount: number; from: Network; to: Network } & (
+  | { recipientMsisdn: string; recipientUsername?: never }
+  | { recipientUsername: string; recipientMsisdn?: never }
+);
 
 /** POST /quotes (201) */
 export interface Quote {
@@ -58,6 +94,7 @@ export interface Quote {
   from: Network;
   to: Network;
   recipientMsisdn: string;
+  recipientUser?: PublicProfile | null;
   currency: 'XOF';
   expiresAt: string;
 }
@@ -84,6 +121,8 @@ export interface Transfer {
   to: Network;
   sourceMsisdn: string;
   recipientMsisdn: string;
+  /** Destinataire désigné par pseudo (son numéro est alors masqué) */
+  recipientUser?: PublicProfile | null;
   merchant: { id: string; name: string } | null;
   /** Page de confirmation de l'agrégateur, tant que PENDING_COLLECTION */
   paymentUrl: string | null;
@@ -171,6 +210,23 @@ export interface ApiClient {
   addWallet(input: { network: Network; msisdn: string; label?: string }): Promise<Wallet>;
   removeWallet(id: string): Promise<void>;
   recentContacts(): Promise<Contact[]>;
+  updateProfile(input: { displayName?: string | null; username?: string }): Promise<PublicProfile>;
+  /** data URL JPEG/PNG/WebP (≤ 150 Ko) */
+  setAvatar(image: string): Promise<PublicProfile>;
+  removeAvatar(): Promise<PublicProfile>;
+  usernameAvailable(username: string): Promise<UsernameAvailability>;
+  lookupUser(username: string): Promise<UserLookup>;
+  listFavorites(): Promise<Favorite[]>;
+  addFavorite(input: { name?: string; msisdn?: string; username?: string }): Promise<Favorite>;
+  renameFavorite(id: string, name: string): Promise<Favorite>;
+  removeFavorite(id: string): Promise<void>;
+  /** Clé publique VAPID du serveur ; null si l'API ne peut pas envoyer de push (mode démo). */
+  pushKey(): Promise<string | null>;
+  /** Enregistre l'abonnement push de cet appareil (PushSubscription.toJSON()). */
+  subscribePush(sub: PushSubscriptionJSON): Promise<void>;
+  unsubscribePush(endpoint: string): Promise<void>;
+  /** Envoie une notification de test sur tous mes appareils. */
+  testPush(): Promise<{ devices: number }>;
   quote(input: QuoteRequest): Promise<Quote>;
   createTransfer(input: CreateTransferRequest, idempotencyKey: string): Promise<Transfer>;
   listTransfers(cursor?: string | null, limit?: number): Promise<Page<Transfer>>;

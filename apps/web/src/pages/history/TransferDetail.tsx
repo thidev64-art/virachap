@@ -112,7 +112,7 @@ export function TransferDetail({ transfer: initial }: { transfer: Transfer }) {
         </div>
         <div>
           <dt>{t.type === 'MERCHANT' ? 'Marchand' : 'Bénéficiaire'}</dt>
-          <dd>{t.merchant ? t.merchant.name : formatPhone(t.recipientMsisdn)}</dd>
+          <dd>{t.merchant ? t.merchant.name : t.recipientUser ? `@${t.recipientUser.username}` : formatPhone(t.recipientMsisdn)}</dd>
         </div>
         <div>
           <dt>Date</dt>

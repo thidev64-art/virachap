@@ -23,7 +23,7 @@ export function Skeleton({ width = '100%', height = 16, radius = 8, circle, clas
 export function SkeletonRow() {
   return (
     <div className={s.row} aria-hidden>
-      <Skeleton circle height={44} />
+      <Skeleton circle height={40} />
       <div className={s.rowText}>
         <Skeleton width="55%" height={14} />
         <Skeleton width="35%" height={12} />

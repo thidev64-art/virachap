@@ -1,31 +1,42 @@
 .btn {
   position: relative;
+  transition-timing-function: var(--ease-spring-soft);
   display: inline-grid;
   place-items: center;
   flex: none;
   border-radius: 50%;
-  transition: transform var(--dur-2) var(--ease-spring), background-color var(--dur-2), box-shadow var(--dur-2);
+  color: var(--c-tint);
+  transition: transform 260ms var(--ease-ios), opacity var(--dur-1), background-color var(--dur-2);
 }
-.btn:active:not(:disabled) { transform: scale(0.9); }
-.btn:disabled { opacity: 0.4; }
-.btn svg { width: 22px; height: 22px; }
-.sm { width: 36px; height: 36px; min-width: 36px; }
-.sm svg { width: 18px; height: 18px; }
-.sm::after { content: ''; position: absolute; inset: -4px; }
-.md { width: 48px; height: 48px; }
-.lg { width: 60px; height: 60px; }
-.lg svg { width: 26px; height: 26px; }
-.surface { background: var(--c-surface); color: var(--c-text); box-shadow: var(--sh-1), inset 0 0 0 1px var(--c-border); }
-.ink { background: var(--c-primary); color: var(--c-on-primary); }
+.btn:active:not(:disabled) { transform: scale(1.08); filter: brightness(1.08); transition-duration: 120ms; }
+.btn:disabled { opacity: 0.34; }
+.btn svg { width: 20px; height: 20px; }
+.sm { width: 30px; height: 30px; min-width: 30px; }
+.sm svg { width: 15px; height: 15px; }
+.sm::after { content: ''; position: absolute; inset: -7px; }
+.md { width: 44px; height: 44px; }
+.md::after { content: ''; position: absolute; inset: -2px; }
+.lg { width: 56px; height: 56px; }
+.lg svg { width: 24px; height: 24px; }
+/* Bouton rond de barre de navigation (iOS 26) */
+/* Pastille de verre (boutons flottants iOS 26) */
+.surface {
+  background: var(--lg-bg);
+  color: var(--c-text);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow: inset 0 1px 0.5px var(--lg-rim), inset 0 0 0 0.5px var(--lg-rim), 0 0 0 0.5px var(--lg-edge), var(--lg-shadow);
+}
+.ink { background: var(--c-primary); color: var(--c-on-primary); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.3), 0 6px 16px -6px rgba(0, 0, 0, 0.4); }
 .accent { background: var(--c-accent); color: var(--c-on-accent); }
-.ghost { background: transparent; color: var(--c-text); }
-.ghost:hover { background: var(--c-surface-3); }
+.ghost { background: var(--c-surface-3); color: var(--c-text-2); }
 .glass {
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.16);
   color: inherit;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.28);
 }
-.withLabel { display: inline-flex; flex-direction: column; align-items: center; gap: var(--s-2); }
-.label { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--c-text-2); }
+.withLabel { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; }
+.label { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--c-text); }
+

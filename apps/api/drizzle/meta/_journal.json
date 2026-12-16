@@ -8,6 +8,20 @@
       "when": 1797344954979,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797423665660,
+      "tag": "0001_profiles_favorites",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797426098649,
+      "tag": "0002_push_notifications",
+      "breakpoints": true
     }
   ]
 }

@@ -2,8 +2,8 @@
 .merchant {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   background: var(--c-surface-3);
   color: var(--c-text);
@@ -23,7 +23,8 @@
 .dir svg { width: 12px; height: 12px; }
 .in { background: var(--c-accent); color: var(--vc-ink-900); }
 .out { background: var(--vc-ink-900); color: #fff; }
-.amount { font-weight: var(--fw-bold); white-space: nowrap; }
+.amount { color: var(--c-text); font-size: var(--fs-body); font-weight: var(--fw-semibold); letter-spacing: -0.02em; white-space: nowrap; }
 .amountIn { color: var(--c-success); }
 .amountFailed { color: var(--c-text-3); text-decoration: line-through; }
-.route { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--c-text-3); white-space: nowrap; }
+.route { font-size: var(--fs-sm); color: var(--c-text-2); white-space: nowrap; }
+
