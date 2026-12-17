@@ -55,7 +55,7 @@ export class Notifier {
         else if (r === 'dropped') dropped++;
       }
     } catch (err) {
-      this.log.error({ err: (err as Error).message }, 'notification flush failed');
+      this.log.error({ err: (err as Error).message, cause: String((err as { cause?: unknown }).cause ?? '') }, 'notification flush failed');
     } finally {
       this.running = false;
     }

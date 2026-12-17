@@ -36,11 +36,12 @@ async function recipientLabel(db: DB, t: TransferRow): Promise<string> {
   const payer = t.userId;
   const [fav] = !payer
     ? []
-    : t.recipientUserId
+    : t.recipientByUsername && t.recipientUserId
     ? await db.select({ name: favorites.name }).from(favorites).where(and(eq(favorites.userId, payer), eq(favorites.contactUserId, t.recipientUserId)))
     : await db.select({ name: favorites.name }).from(favorites).where(and(eq(favorites.userId, payer), eq(favorites.msisdn, t.recipientMsisdn)));
   if (fav) return fav.name;
-  return (await userLabel(db, t.recipientUserId)) ?? phone(t.recipientMsisdn);
+  // Envoi par pseudo : son nom. Envoi par numéro : le numéro tapé (le nom ViraChap s'affiche déjà avant l'envoi).
+  return (t.recipientByUsername ? await userLabel(db, t.recipientUserId) : null) ?? phone(t.recipientMsisdn);
 }
 
 export async function buildContent(db: DB, event: NotificationEvent, transferId: string | null): Promise<NotificationContent | null> {

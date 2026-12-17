@@ -335,3 +335,32 @@ describe('daily limit', () => {
     expect(json(r).error.code).toBe('DAILY_LIMIT_EXCEEDED');
   });
 });
+
+describe('agrégateur en maintenance', () => {
+  it('un versement « momentanément indisponible » attend et réessaie, sans rembourser', async () => {
+    const app = await makeApp();
+    try {
+      const { user, transfer } = await startTransfer(app);
+      app.mock('mock').behavior.payout = 'maintenance';
+      await settle(app, 'mock', transfer.id, 'collect', 'SUCCEEDED');
+
+      // Encaissé, versement refusé pour maintenance : on reste en attente, pas de remboursement.
+      let got = await getTransfer(app.app, user.token, transfer.id);
+      expect(got.status).toBe('PAYOUT_PENDING');
+      expect(got.events.some((e: { note: string | null }) => e.note?.includes('momentanément indisponible'))).toBe(true);
+      await app.ctx.processor.reconcileAll(-1000);
+      expect((await getTransfer(app.app, user.token, transfer.id)).status).toBe('PAYOUT_PENDING'); // trop tôt pour réessayer
+
+      // Le service revient ; après le délai, le réconciliateur relance le versement.
+      app.mock('mock').behavior.payout = 'ok';
+      await app.ctx.db.update(providerOperations).set({ updatedAt: new Date(Date.now() - 10 * 60_000) }).where(eq(providerOperations.transferId, transfer.id));
+      await app.ctx.processor.reconcileAll(-1000);
+      await settle(app, 'mock', transfer.id, 'payout', 'SUCCEEDED');
+      got = await getTransfer(app.app, user.token, transfer.id);
+      expect(got.status).toBe('COMPLETED');
+      await expectBalancedLedger(app, transfer.id);
+    } finally {
+      await app.close();
+    }
+  });
+});

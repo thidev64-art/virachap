@@ -16,7 +16,9 @@ export function TransferDetail({ transfer: initial }: { transfer: Transfer }) {
   const toast = useToast();
   const mine = useMyNumbers();
   // Signalable : un envoi de ma part vers un numéro saisi (pas un pseudo, pas un marchand, pas un de mes numéros).
-  const reportable = !t.incoming && t.type === 'P2P' && !t.recipientUser && !mine.has(t.recipientMsisdn);
+  // Un envoi par pseudo a un numéro masqué (•) : on ne peut pas le signaler.
+  const hiddenNumber = t.recipientMsisdn.includes('•');
+  const reportable = !t.incoming && t.type === 'P2P' && !hiddenNumber && !mine.has(t.recipientMsisdn);
   const trust = useRecipientCheck(reportable ? t.recipientMsisdn : null);
 
   // La liste ne contient pas les événements : on charge le détail, puis on suit s'il est en cours.
@@ -117,7 +119,7 @@ export function TransferDetail({ transfer: initial }: { transfer: Transfer }) {
         </div>
         <div>
           <dt>{t.type === 'MERCHANT' ? 'Marchand' : t.incoming ? 'Reçu sur' : 'Bénéficiaire'}</dt>
-          <dd>{t.merchant ? t.merchant.name : t.incoming ? formatPhone(t.recipientMsisdn) : t.recipientUser ? `@${t.recipientUser.username}` : formatPhone(t.recipientMsisdn)}</dd>
+          <dd>{t.merchant ? t.merchant.name : t.incoming ? formatPhone(t.recipientMsisdn) : t.recipientUser ? (hiddenNumber ? `@${t.recipientUser.username}` : `@${t.recipientUser.username} · ${formatPhone(t.recipientMsisdn)}`) : formatPhone(t.recipientMsisdn)}</dd>
         </div>
         <div>
           <dt>Date</dt>

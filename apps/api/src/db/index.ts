@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
@@ -49,7 +49,10 @@ export async function openDatabase(opts: DbOptions): Promise<Database> {
   const { drizzle } = await import('drizzle-orm/pglite');
   const { migrate } = await import('drizzle-orm/pglite/migrator');
   const dir = opts.pgliteDir && opts.pgliteDir !== 'memory' ? path.resolve(opts.pgliteDir) : undefined;
-  if (dir) mkdirSync(dir, { recursive: true });
+  if (dir) {
+    mkdirSync(dir, { recursive: true });
+    lockPgliteDir(dir);
+  }
   const client = dir ? new PGlite(dir) : new PGlite();
   await client.waitReady;
   const raw = drizzle(client, { schema });
@@ -60,6 +63,44 @@ export async function openDatabase(opts: DbOptions): Promise<Database> {
     ping: async () => {
       await client.query('select 1');
     },
-    close: () => client.close(),
+    close: async () => {
+      await client.close();
+      if (dir) unlockPgliteDir(dir);
+    },
   };
+}
+
+/**
+ * PGlite n'accepte qu'un seul processus : deux API ouvertes sur le même dossier corrompent la base.
+ * Un verrou (pid) refuse le démarrage d'une seconde API tant que la première tourne.
+ */
+function lockPgliteDir(dir: string) {
+  const lock = `${dir}.lock`;
+  try {
+    const pid = Number(readFileSync(lock, 'utf8'));
+    if (pid && pid !== process.pid && isAlive(pid)) {
+      throw new Error(`La base ${dir} est déjà utilisée par une autre API (processus ${pid}). Arrêtez-la avant d'en lancer une seconde.`);
+    }
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+  }
+  writeFileSync(lock, String(process.pid));
+  process.once('exit', () => unlockPgliteDir(dir));
+}
+
+function unlockPgliteDir(dir: string) {
+  try {
+    if (Number(readFileSync(`${dir}.lock`, 'utf8')) === process.pid) rmSync(`${dir}.lock`);
+  } catch {
+    /* déjà retiré */
+  }
+}
+
+function isAlive(pid: number) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
 }

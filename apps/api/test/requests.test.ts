@@ -131,8 +131,8 @@ describe('demandes « Payez-moi »', () => {
 
   it('limite les tentatives par numéro payeur (pas de harcèlement par demandes de débit)', async () => {
     const spam = '+22897444099';
-    for (let i = 0; i < 5; i++) expect((await pay((await newRequest(100 + i, null)).code, spam)).statusCode).toBe(201);
-    expect(json(await pay((await newRequest(200, null)).code, spam)).error.code).toBe('TOO_MANY_ATTEMPTS');
+    for (let i = 0; i < 5; i++) expect((await pay((await newRequest(200 + i, null)).code, spam)).statusCode).toBe(201);
+    expect(json(await pay((await newRequest(300, null)).code, spam)).error.code).toBe('TOO_MANY_ATTEMPTS');
     const rows = await t.ctx.db.select().from(transfers).where(eq(transfers.sourceMsisdn, spam));
     expect(rows.every((x) => x.userId === null)).toBe(true);
   });

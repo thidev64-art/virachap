@@ -16,7 +16,7 @@ import type { Network } from '../../config/networks.js';
 import type { DB, Tx } from '../../db/index.js';
 import { type LegKind, providerOperations, transfers } from '../../db/schema.js';
 import type { ProviderRouter } from '../../providers/router.js';
-import { type PaymentProvider, ProviderError, type ProviderOpStatus } from '../../providers/types.js';
+import { type PaymentProvider, ProviderError, type ProviderOpStatus, ProviderTemporarilyDown } from '../../providers/types.js';
 import { ACCOUNTS, postJournal } from './ledger.js';
 import { note, type TransferRow, transition } from './state.js';
 
@@ -30,6 +30,13 @@ export interface ProcessorOptions {
 }
 
 const EXPIRED_LOCALLY = 'EXPIRED_LOCALLY';
+/** Échec « fournisseur en maintenance » : rien n'a bougé, on pourra réessayer chez lui. */
+const TEMPORARY = 'TEMPORARY';
+/** Délai avant de réessayer un fournisseur en maintenance. */
+const TEMP_RETRY_AFTER_MS = 2 * 60_000;
+/** Au-delà, on arrête d'attendre : versement abandonné (remboursement), ou revue manuelle pour un remboursement. */
+const TEMP_RETRY_WINDOW_MS = 12 * 60 * 60_000;
+const isTemporary = (l: LegRow) => l.status === 'FAILED' && !!l.error?.startsWith(TEMPORARY);
 
 function legTarget(t: TransferRow, kind: LegKind): { network: Network; msisdn: string; amount: number } {
   if (kind === 'COLLECT') return { network: t.fromNetwork, msisdn: t.sourceMsisdn, amount: t.total };
@@ -86,7 +93,9 @@ export class TransferProcessor {
           .from(providerOperations)
           .where(and(eq(providerOperations.transferId, transferId), eq(providerOperations.kind, kind)));
         if (legs.some((l) => l.status !== 'FAILED')) return null; // already in progress or done
-        const failedProviders = legs.map((l) => l.provider);
+        // Un fournisseur en maintenance redevient candidat après un délai ; les autres échecs l'excluent.
+        const retryFrom = Date.now() - TEMP_RETRY_AFTER_MS;
+        const failedProviders = legs.filter((l) => !isTemporary(l) || l.updatedAt.getTime() > retryFrom).map((l) => l.provider);
         const target = legTarget(t, kind);
         const [provider] = this.router.candidates(kind, target.network, failedProviders);
         if (!provider) {
@@ -153,9 +162,10 @@ export class TransferProcessor {
         return true;
       }
       // UNAVAILABLE or REJECTED: the provider did not accept this movement. Safe to try the next one.
+      const temporary = pe instanceof ProviderTemporarilyDown;
       await this.db
         .update(providerOperations)
-        .set({ status: 'FAILED', error: `${pe.kind}: ${pe.message}`.slice(0, 500), updatedAt: new Date() })
+        .set({ status: 'FAILED', error: `${temporary ? TEMPORARY : pe.kind}: ${pe.message}`.slice(0, 500), updatedAt: new Date() })
         .where(and(eq(providerOperations.id, leg.id), eq(providerOperations.status, 'PENDING')));
       this.log.warn({ transferId: t.id, legId: leg.id, provider: provider.name, kind: pe.kind, err: pe.message }, 'provider did not accept; failing over');
       return false;
@@ -167,6 +177,17 @@ export class TransferProcessor {
     await this.db.transaction(async (tx) => {
       const t = await this.lockTransfer(tx, transferId);
       if (!t || t.status !== expectedStatus[kind]) return;
+      if (kind !== 'COLLECT') {
+        // Fournisseur en maintenance : l'argent est déjà encaissé, on patiente et le réconciliateur réessaie.
+        const legs = await tx.select().from(providerOperations).where(and(eq(providerOperations.transferId, transferId), eq(providerOperations.kind, kind)));
+        const temps = legs.filter(isTemporary);
+        const first = Math.min(...temps.map((l) => l.createdAt.getTime()));
+        if (temps.length > 0 && Date.now() - first < TEMP_RETRY_WINDOW_MS) {
+          if (temps.length === 1) await note(tx, t, `${kind === 'PAYOUT' ? 'Versement' : 'Remboursement'} en attente : agrégateur momentanément indisponible, nouvel essai automatique`);
+          await tx.update(transfers).set({ updatedAt: new Date() }).where(eq(transfers.id, t.id));
+          return;
+        }
+      }
       if (kind === 'COLLECT') {
         await transition(tx, t, 'FAILED', 'Aucun agrégateur disponible pour l’encaissement', { failureReason: 'PROVIDERS_UNAVAILABLE' });
       } else if (waitForProviders) {

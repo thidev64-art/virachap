@@ -1,6 +1,6 @@
-import { and, eq, ne } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import type { Tx } from '../../db/index.js';
-import { merchants, type NotificationEvent, notificationOutbox, transfers, wallets } from '../../db/schema.js';
+import { merchants, type NotificationEvent, notificationOutbox, transfers } from '../../db/schema.js';
 
 type TransferRow = typeof transfers.$inferSelect;
 
@@ -29,11 +29,9 @@ export async function enqueueForTransition(tx: Tx, t: TransferRow) {
         if (m && m.owner !== payer) await enqueue(tx, m.owner, 'MERCHANT_PAYMENT_RECEIVED', t.id);
         return;
       }
-      let recipient = t.recipientUserId;
-      if (!recipient) {
-        const cond = payer ? and(eq(wallets.msisdn, t.recipientMsisdn), ne(wallets.userId, payer)) : eq(wallets.msisdn, t.recipientMsisdn);
-        recipient = (await tx.select({ userId: wallets.userId }).from(wallets).where(cond).limit(1))[0]?.userId ?? null;
-      }
+      // Le destinataire est résolu à la création du devis (pseudo, ou numéro de connexion vérifié).
+      // Jamais par un numéro lié non prouvé : on préviendrait quelqu'un qui n'est peut-être pas le titulaire.
+      const recipient = t.recipientUserId;
       if (recipient && recipient !== payer) await enqueue(tx, recipient, 'MONEY_RECEIVED', t.id);
       return;
     }

@@ -88,3 +88,17 @@ export class ProviderError extends Error {
     this.name = 'ProviderError';
   }
 }
+
+/**
+ * Le fournisseur est en maintenance ou « momentanément indisponible » : il n'a rien fait, et il faut
+ * réessayer plus tard. Pour un versement (déjà encaissé), on attend au lieu de rembourser tout de suite.
+ */
+export class ProviderTemporarilyDown extends ProviderError {
+  constructor(message: string) {
+    super('UNAVAILABLE', message, true);
+    this.name = 'ProviderTemporarilyDown';
+  }
+}
+
+/** Messages d'indisponibilité temporaire renvoyés par les agrégateurs (MoneyFusion la nuit, etc.). */
+export const TEMPORARY_DOWN_RE = /momentan[ée]ment indisponible|r[ée]essayer plus tard|maintenance|temporarily unavailable|try again later/i;

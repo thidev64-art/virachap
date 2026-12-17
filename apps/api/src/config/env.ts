@@ -55,8 +55,8 @@ const EnvSchema = z.object({
   MONEYFUSION_BASE_URL: z.string().url().default('https://pay.moneyfusion.net'),
   MONEYFUSION_PRIVATE_KEY: optionalSecret,
   MONEYFUSION_WEBHOOK_SECRET: optionalSecret,
-  MONEYFUSION_WITHDRAW_MODE_TMONEY: z.string().default('tmoney-tg'),
-  MONEYFUSION_WITHDRAW_MODE_FLOOZ: z.string().default('flooz-tg'),
+  MONEYFUSION_WITHDRAW_MODE_TMONEY: z.string().default('t-money-togo'),
+  MONEYFUSION_WITHDRAW_MODE_FLOOZ: z.string().default('moov-togo'),
 
   MOCK_WEBHOOK_SECRET: optionalSecret,
   /** Delay before the mock provider settles operations and calls our webhook. -1 disables (tests). */

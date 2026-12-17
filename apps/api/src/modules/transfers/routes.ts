@@ -1,5 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { eq } from 'drizzle-orm';
+import { users } from '../../db/schema.js';
 import type { AppContext } from '../../context.js';
 import { canonicalJson, sha256Hex } from '../../lib/crypto.js';
 import { badRequest } from '../../lib/errors.js';
@@ -84,11 +86,13 @@ export async function transferRoutes(app: FastifyInstance, { ctx }: { ctx: AppCo
     if (body.recipientUsername) {
       // Envoi par pseudo : le serveur choisit le numéro du destinataire sur le réseau d'arrivée.
       const r = await resolveRecipient(ctx, userId, body.recipientUsername, body.to);
-      const q = await createQuote(ctx, userId, { ...body, recipientMsisdn: r.msisdn, recipientUserId: r.user.id });
+      const q = await createQuote(ctx, userId, { ...body, recipientMsisdn: r.msisdn, recipientUserId: r.user.id, recipientByUsername: true });
       reply.code(201);
       return quoteView(q, publicProfile(r.user));
     }
-    const q = await createQuote(ctx, userId, { ...body, recipientMsisdn: body.recipientMsisdn! });
+    // Numéro de connexion (vérifié par SMS) d'un utilisateur ViraChap : il verra l'argent reçu dans son historique.
+    const [holder] = await ctx.db.select({ id: users.id }).from(users).where(eq(users.phone, body.recipientMsisdn!));
+    const q = await createQuote(ctx, userId, { ...body, recipientMsisdn: body.recipientMsisdn!, recipientUserId: holder && holder.id !== userId ? holder.id : null });
     reply.code(201);
     return quoteView(q);
   });

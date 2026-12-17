@@ -24,7 +24,8 @@ export const FEE_SCHEDULE = {
 export const MERCHANT_FEE_SCHEDULE = { tiers: [{ upTo: Number.MAX_SAFE_INTEGER, bps: 0 }] satisfies FeeTier[], minFee: 0, maxFee: 0 };
 
 export const LIMITS = {
-  minAmount: 100,
+  // Minimum accepté par MoneyFusion (constaté le 2026-12-17).
+  minAmount: 200,
   maxPerTransaction: 500_000,
   /** Sum of `total` of non-failed transfers created by a user since 00:00 Africa/Lome (= UTC). */
   maxPerDay: 2_000_000,

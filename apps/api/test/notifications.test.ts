@@ -140,3 +140,23 @@ describe('notifications de transfert', () => {
     expect(json(r).error.code).toBe('PUSH_NOT_SUBSCRIBED');
   });
 });
+
+describe('argent reçu par numéro', () => {
+  it('le destinataire voit l’envoi dans son historique (reçu), une fois arrivé ; son numéro reste visible pour l’expéditeur', async () => {
+    const id = await send(2_500, { msisdn: bob.user.phone });
+    const list = async (u: { token: string }) => json(await t.app.inject({ method: 'GET', url: '/v1/transfers', headers: auth(u.token) })).items as Array<Record<string, unknown>>;
+
+    // Pas encore arrivé : rien chez Bob.
+    expect((await list(bob)).some((x) => x.id === id)).toBe(false);
+    await settle('mock', id, 'collect', 'SUCCEEDED');
+    await settle('mock', id, 'payout', 'SUCCEEDED');
+
+    const got = (await list(bob)).find((x) => x.id === id)!;
+    expect(got).toMatchObject({ incoming: true, status: 'COMPLETED', amount: 2_500, recipientMsisdn: bob.user.phone });
+    expect((got.payer as { name: string }).name).toBe('Alice Ndi');
+
+    // Alice a tapé le numéro : elle le voit en clair (pas masqué comme pour un envoi par pseudo).
+    const mine = (await list(alice)).find((x) => x.id === id)!;
+    expect(mine).toMatchObject({ incoming: false, recipientMsisdn: bob.user.phone });
+  });
+});

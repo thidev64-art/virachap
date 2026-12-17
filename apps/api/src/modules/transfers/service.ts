@@ -30,7 +30,7 @@ export function checkAmountLimits(amount: number) {
 export async function createQuote(
   ctx: AppContext,
   userId: string,
-  input: { amount: number; from: Network; to: Network; recipientMsisdn: string; recipientUserId?: string | null },
+  input: { amount: number; from: Network; to: Network; recipientMsisdn: string; recipientUserId?: string | null; recipientByUsername?: boolean },
   tx?: Tx,
   merchant?: { id: string },
 ) {
@@ -57,6 +57,7 @@ export async function createQuote(
       toNetwork: input.to,
       recipientMsisdn: input.recipientMsisdn,
       recipientUserId: input.recipientUserId ?? null,
+      recipientByUsername: !!input.recipientByUsername,
       expiresAt: new Date(Date.now() + QUOTE_TTL_MS),
     })
     .returning();
@@ -71,7 +72,7 @@ export const quoteView = (q: QuoteRow, recipientUser: PublicProfile | null = nul
   receive: q.receive,
   from: q.fromNetwork,
   to: q.toNetwork,
-  recipientMsisdn: q.recipientUserId ? maskMsisdn(q.recipientMsisdn) : q.recipientMsisdn,
+  recipientMsisdn: q.recipientByUsername ? maskMsisdn(q.recipientMsisdn) : q.recipientMsisdn,
   recipientUser,
   currency: 'XOF' as const,
   expiresAt: q.expiresAt.toISOString(),
@@ -154,6 +155,7 @@ export async function createTransfer(ctx: AppContext, a: CreateTransferArgs): Pr
         sourceMsisdn: a.sourceMsisdn,
         recipientMsisdn: q.recipientMsisdn,
         recipientUserId: q.recipientUserId,
+        recipientByUsername: q.recipientByUsername,
       })
       .returning();
     await tx.insert(transferEvents).values({ transferId: t!.id, fromStatus: null, toStatus: 'PENDING_COLLECTION', note: 'Transfert créé' });
@@ -172,12 +174,19 @@ export const lockQuote = (quoteId: string) => async (tx: Tx) => {
   return q;
 };
 
-/** Transferts visibles par un utilisateur : ceux qu'il a payés, et les paiements reçus sur ses demandes « Payez-moi ». */
-const visibleTo = (userId: string) => or(eq(transfers.userId, userId), and(eq(transfers.type, 'REQUEST'), eq(transfers.recipientUserId, userId)))!;
+/**
+ * Transferts visibles par un utilisateur : ceux qu'il a payés, les paiements reçus sur ses demandes « Payez-moi »,
+ * et l'argent reçu sur son compte (une fois arrivé : un envoi en cours ou échoué ne le concerne pas).
+ */
+const visibleTo = (userId: string) =>
+  or(
+    eq(transfers.userId, userId),
+    and(eq(transfers.recipientUserId, userId), or(eq(transfers.type, 'REQUEST'), eq(transfers.status, 'COMPLETED'))),
+  )!;
 
 export async function transferView(ctx: AppContext, t: TransferRow, withEvents: boolean, profiles?: Map<string, PublicProfile>, viewerId?: string) {
-  // Paiement reçu sur une de mes demandes : je vois mon numéro et qui m'a payé.
-  const incoming = !!viewerId && t.type === 'REQUEST' && t.recipientUserId === viewerId && t.userId !== viewerId;
+  // Argent reçu (envoi ou demande payée) : je vois mon numéro et qui m'a payé.
+  const incoming = !!viewerId && t.recipientUserId === viewerId && t.userId !== viewerId;
   const payerProfile = incoming && t.userId ? ((profiles ?? (await profilesById(ctx.db, [t.userId]))).get(t.userId) ?? null) : null;
   let merchant: { id: string; name: string } | null = null;
   if (t.merchantId) {
@@ -196,7 +205,7 @@ export async function transferView(ctx: AppContext, t: TransferRow, withEvents: 
     from: t.fromNetwork,
     to: t.toNetwork,
     sourceMsisdn: t.sourceMsisdn,
-    recipientMsisdn: t.recipientUserId && !incoming ? maskMsisdn(t.recipientMsisdn) : t.recipientMsisdn,
+    recipientMsisdn: (t.recipientByUsername || t.type === 'REQUEST') && !incoming ? maskMsisdn(t.recipientMsisdn) : t.recipientMsisdn,
     incoming,
     requestId: t.requestId,
     payer: incoming ? { name: payerProfile?.displayName || (payerProfile?.username ? `@${payerProfile.username}` : null) || t.payerName, user: payerProfile } : null,
@@ -244,13 +253,14 @@ export async function recentContacts(ctx: AppContext, userId: string) {
     .select({
       msisdn: transfers.recipientMsisdn,
       network: transfers.toNetwork,
-      userId: transfers.recipientUserId,
+      // Seuls les envois par pseudo forment un contact « utilisateur » (numéro caché) ; les envois par numéro restent des numéros.
+      userId: sql<string | null>`case when ${transfers.recipientByUsername} then ${transfers.recipientUserId} end`.as('contact_user_id'),
       lastAt: sql<Date>`max(${transfers.createdAt})`.as('last_at'),
       count: sql<number>`count(*)::int`,
     })
     .from(transfers)
     .where(and(eq(transfers.userId, userId), eq(transfers.type, 'P2P'), inArray(transfers.status, ['COMPLETED', 'PAYOUT_PENDING', 'COLLECTED', 'PENDING_COLLECTION'])))
-    .groupBy(transfers.recipientMsisdn, transfers.toNetwork, transfers.recipientUserId)
+    .groupBy(transfers.recipientMsisdn, transfers.toNetwork, sql`contact_user_id`)
     .orderBy(desc(sql`max(${transfers.createdAt})`))
     .limit(10);
   const profiles = await profilesById(ctx.db, rows.flatMap((r) => (r.userId ? [r.userId] : [])));

@@ -32,6 +32,8 @@ import {
   type StatusQuery,
   type StatusResult,
   type WebhookInput,
+  ProviderTemporarilyDown,
+  TEMPORARY_DOWN_RE,
 } from './types.js';
 
 export interface MoneyFusionConfig {
@@ -62,8 +64,7 @@ export class MoneyFusionProvider implements PaymentProvider {
   constructor(private readonly cfg: MoneyFusionConfig) {}
 
   supports(_kind: OperationKind, _network: Network): boolean {
-    // TODO(moneyfusion): Togo coverage (payin and payout, T-Money/Yas and Flooz) is not documented.
-    // Check https://moneyfusion.net/countries and GET /api/v1/withdraw/methods with a live key.
+    // Togo confirmé par GET /api/v1/withdraw/methods (2026-12-17) : tg, t-money-togo, moov-togo.
     return true;
   }
 
@@ -95,7 +96,9 @@ export class MoneyFusionProvider implements PaymentProvider {
     );
     const body = asRecord(res.body);
     if (res.status >= 400 || body.statut === false) {
-      throw new ProviderError('REJECTED', `moneyfusion payin rejected: ${asString(body.message) ?? res.status}`);
+      const msg = `moneyfusion payin rejected: ${asString(body.message) ?? res.status}`;
+      if (TEMPORARY_DOWN_RE.test(msg)) throw new ProviderTemporarilyDown(msg);
+      throw new ProviderError('REJECTED', msg);
     }
     const token = asString(body.token);
     if (!token) throw new ProviderError('AMBIGUOUS', 'moneyfusion: payin 2xx without token');
@@ -111,10 +114,10 @@ export class MoneyFusionProvider implements PaymentProvider {
         mutating: true,
         headers: { 'moneyfusion-private-key': this.cfg.privateKey },
         body: {
-          countryCode: 'tg', // TODO(moneyfusion): confirm "tg" via GET /api/v1/withdraw/methods
-          phone: toLocalDigits(req.msisdn), // TODO(moneyfusion): confirm phone format (local vs 228...)
+          countryCode: 'tg', // confirmé par GET /api/v1/withdraw/methods
+          phone: toLocalDigits(req.msisdn), // format local, comme l'exemple de la doc (« 05xxxxxxxxx »)
           amount: req.amount,
-          withdraw_mode: this.cfg.withdrawModes[req.network], // TODO(moneyfusion): keys guessed, configurable via env
+          withdraw_mode: this.cfg.withdrawModes[req.network], // t-money-togo | moov-togo (configurable)
           webhook_url: this.webhookUrl(req.reference),
         },
       },
@@ -122,7 +125,9 @@ export class MoneyFusionProvider implements PaymentProvider {
     );
     const body = asRecord(res.body);
     if (res.status >= 400 || body.statut === false) {
-      throw new ProviderError('REJECTED', `moneyfusion payout rejected: ${asString(body.message) ?? res.status}`);
+      const msg = `moneyfusion payout rejected: ${asString(body.message) ?? res.status}`;
+      if (TEMPORARY_DOWN_RE.test(msg)) throw new ProviderTemporarilyDown(msg);
+      throw new ProviderError('REJECTED', msg);
     }
     const token = asString(body.tokenPay);
     if (!token) throw new ProviderError('AMBIGUOUS', 'moneyfusion: withdraw 2xx without tokenPay');
@@ -139,7 +144,11 @@ export class MoneyFusionProvider implements PaymentProvider {
       if (body.statut === false) return { status: 'UNKNOWN' };
       const data = asRecord(body.data);
       const s = asString(data.statut);
-      const amount = typeof data.Montant === 'number' ? data.Montant : undefined;
+      // « Montant » est ce que MoneyFusion nous reverse, après ses frais (« frais »). Le client a payé les deux :
+      // ex. réel du 2026-12-17 : Montant 218.25 + frais 6.75 = 225 payés.
+      const net = typeof data.Montant === 'number' ? data.Montant : undefined;
+      const fees = typeof data.frais === 'number' ? data.frais : 0;
+      const amount = net !== undefined ? Math.round((net + fees) * 100) / 100 : undefined;
       return { status: mapPayin(s), providerRef: q.providerRef, ...(s ? { providerStatus: s } : {}), ...(amount !== undefined ? { amount } : {}) };
     }
     const res = await requestJson(

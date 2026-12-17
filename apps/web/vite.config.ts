@@ -10,6 +10,8 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       host: true,
+      // Tunnel Cloudflare temporaire (tests sur téléphone en https, webhooks des fournisseurs).
+      allowedHosts: ['.trycloudflare.com'],
       proxy: { '/v1': { target, changeOrigin: false } },
     },
     preview: { proxy: { '/v1': { target, changeOrigin: false } } },

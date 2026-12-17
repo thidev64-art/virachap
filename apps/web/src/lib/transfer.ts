@@ -3,7 +3,7 @@ import { formatPhone } from './format';
 import { NETWORK_META } from './network';
 
 /** Plafonds (miroir de apps/api/src/config/fees.ts — à valider). */
-export const LIMITS = { min: 100, perTransaction: 500_000, daily: 2_000_000 } as const;
+export const LIMITS = { min: 200, perTransaction: 500_000, daily: 2_000_000 } as const;
 
 export type Direction = 'IN' | 'OUT';
 

@@ -18,9 +18,11 @@ import {
   type StatusQuery,
   type StatusResult,
   type WebhookInput,
+  ProviderTemporarilyDown,
+  TEMPORARY_DOWN_RE,
 } from './types.js';
 
-export type MockBehavior = 'ok' | 'down' | 'reject' | 'timeout_before' | 'timeout_after';
+export type MockBehavior = 'ok' | 'down' | 'maintenance' | 'reject' | 'timeout_before' | 'timeout_after';
 
 export interface MockOperation {
   providerRef: string;
@@ -68,6 +70,7 @@ export class MockProvider implements PaymentProvider {
     const b = this.behavior[op];
     if (b === 'down') throw new ProviderError('UNAVAILABLE', `${this.name}: connection refused`, true);
     if (b === 'timeout_before') throw new ProviderError('UNAVAILABLE', `${this.name}: connect timeout`, true);
+    if (b === 'maintenance') throw new ProviderTemporarilyDown(`${this.name}: service momentanément indisponible, réessayer plus tard`);
     if (b === 'reject') throw new ProviderError('REJECTED', `${this.name}: rejected`);
     const providerRef = `${this.name}_${op}_${randomUUID()}`;
     this.operations.set(providerRef, { providerRef, op, request: req, status: 'PENDING' });

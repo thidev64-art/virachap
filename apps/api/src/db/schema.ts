@@ -127,8 +127,10 @@ export const quotes = pgTable('quotes', {
   fromNetwork: text('from_network', { enum: ['TMONEY', 'FLOOZ'] }).notNull(),
   toNetwork: text('to_network', { enum: ['TMONEY', 'FLOOZ'] }).notNull(),
   recipientMsisdn: text('recipient_msisdn').notNull(),
-  /** Destinataire désigné par son pseudo : son numéro n'est jamais renvoyé à l'expéditeur. */
+  /** Compte ViraChap du destinataire (par pseudo, ou numéro de connexion vérifié). */
   recipientUserId: uuid('recipient_user_id').references(() => users.id),
+  /** Destinataire choisi par pseudo : son numéro n'est jamais renvoyé à l'expéditeur. */
+  recipientByUsername: boolean('recipient_by_username').notNull().default(false),
   expiresAt: ts('expires_at').notNull(),
   usedAt: ts('used_at'),
   createdAt: createdAt(),
@@ -167,6 +169,8 @@ export const transfers = pgTable(
     toNetwork: text('to_network', { enum: ['TMONEY', 'FLOOZ'] }).notNull(),
     sourceMsisdn: text('source_msisdn').notNull(),
     recipientMsisdn: text('recipient_msisdn').notNull(),
+    /** Destinataire choisi par pseudo : son numéro n'est jamais montré à l'expéditeur. */
+    recipientByUsername: boolean('recipient_by_username').notNull().default(false),
     recipientUserId: uuid('recipient_user_id').references(() => users.id),
     /** Checkout URL returned by the collecting provider, if the customer must confirm there. */
     paymentUrl: text('payment_url'),

@@ -80,4 +80,29 @@ describe('real provider webhook verification', () => {
     expect(p.verifyWebhook({ rawBody: raw, headers: {}, query: { ...query, ref: 'ref-2' } })).toBe(false);
     expect(p.parseWebhook({ rawBody: raw, headers: {}, query })).toMatchObject({ providerRef: 'tok1', reference: 'ref-1' });
   });
+
+  it('moneyfusion: le montant payé = Montant (net reversé) + frais MoneyFusion', async () => {
+    const p = new MoneyFusionProvider({
+      payinUrl: 'https://x',
+      baseUrl: 'https://pay.moneyfusion.net',
+      privateKey: 'k',
+      webhookSecret: 'mf-secret',
+      publicApiUrl: 'https://api.example',
+      returnUrl: 'https://app',
+      withdrawModes: { TMONEY: 't-money-togo', FLOOZ: 'moov-togo' },
+    });
+    const realFetch = globalThis.fetch;
+    // Réponse réelle observée le 2026-12-17 pour un paiement de 225 FCFA.
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ statut: true, data: { statut: 'paid', Montant: 218.25, frais: 6.75 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })) as typeof fetch;
+    try {
+      const st = await p.getStatus({ kind: 'COLLECT', providerRef: 'tok', reference: 'r' } as never, new AbortController().signal);
+      expect(st).toMatchObject({ status: 'SUCCEEDED', amount: 225 });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
 });
