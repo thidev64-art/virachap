@@ -172,7 +172,13 @@ export const lockQuote = (quoteId: string) => async (tx: Tx) => {
   return q;
 };
 
-export async function transferView(ctx: AppContext, t: TransferRow, withEvents: boolean, profiles?: Map<string, PublicProfile>) {
+/** Transferts visibles par un utilisateur : ceux qu'il a payés, et les paiements reçus sur ses demandes « Payez-moi ». */
+const visibleTo = (userId: string) => or(eq(transfers.userId, userId), and(eq(transfers.type, 'REQUEST'), eq(transfers.recipientUserId, userId)))!;
+
+export async function transferView(ctx: AppContext, t: TransferRow, withEvents: boolean, profiles?: Map<string, PublicProfile>, viewerId?: string) {
+  // Paiement reçu sur une de mes demandes : je vois mon numéro et qui m'a payé.
+  const incoming = !!viewerId && t.type === 'REQUEST' && t.recipientUserId === viewerId && t.userId !== viewerId;
+  const payerProfile = incoming && t.userId ? ((profiles ?? (await profilesById(ctx.db, [t.userId]))).get(t.userId) ?? null) : null;
   let merchant: { id: string; name: string } | null = null;
   if (t.merchantId) {
     const [m] = await ctx.db.select({ id: merchants.id, name: merchants.name }).from(merchants).where(eq(merchants.id, t.merchantId));
@@ -190,7 +196,10 @@ export async function transferView(ctx: AppContext, t: TransferRow, withEvents: 
     from: t.fromNetwork,
     to: t.toNetwork,
     sourceMsisdn: t.sourceMsisdn,
-    recipientMsisdn: t.recipientUserId ? maskMsisdn(t.recipientMsisdn) : t.recipientMsisdn,
+    recipientMsisdn: t.recipientUserId && !incoming ? maskMsisdn(t.recipientMsisdn) : t.recipientMsisdn,
+    incoming,
+    requestId: t.requestId,
+    payer: incoming ? { name: payerProfile?.displayName || (payerProfile?.username ? `@${payerProfile.username}` : null) || t.payerName, user: payerProfile } : null,
     recipientUser: t.recipientUserId ? ((profiles ?? (await profilesById(ctx.db, [t.recipientUserId]))).get(t.recipientUserId) ?? null) : null,
     merchant,
     paymentUrl: t.status === 'PENDING_COLLECTION' ? t.paymentUrl : null,
@@ -209,13 +218,13 @@ export async function transferView(ctx: AppContext, t: TransferRow, withEvents: 
 }
 
 export async function getTransfer(ctx: AppContext, userId: string, id: string) {
-  const [t] = await ctx.db.select().from(transfers).where(and(eq(transfers.id, id), eq(transfers.userId, userId)));
+  const [t] = await ctx.db.select().from(transfers).where(and(eq(transfers.id, id), visibleTo(userId)));
   if (!t) throw notFound('TRANSFER_NOT_FOUND', 'Transfert introuvable');
   return t;
 }
 
 export async function listTransfers(ctx: AppContext, userId: string, cursor: string | undefined, limit: number) {
-  let cond = eq(transfers.userId, userId);
+  let cond = visibleTo(userId);
   if (cursor) {
     const [iso, id] = Buffer.from(cursor, 'base64url').toString('utf8').split('|');
     const at = new Date(iso ?? '');
@@ -226,8 +235,8 @@ export async function listTransfers(ctx: AppContext, userId: string, cursor: str
   const page = rows.slice(0, limit);
   const last = page[page.length - 1];
   const nextCursor = rows.length > limit && last ? Buffer.from(`${last.createdAt.toISOString()}|${last.id}`).toString('base64url') : null;
-  const profiles = await profilesById(ctx.db, page.flatMap((t) => (t.recipientUserId ? [t.recipientUserId] : [])));
-  return { items: await Promise.all(page.map((t) => transferView(ctx, t, false, profiles))), nextCursor };
+  const profiles = await profilesById(ctx.db, page.flatMap((t) => [t.recipientUserId, t.userId].filter((x): x is string => !!x)));
+  return { items: await Promise.all(page.map((t) => transferView(ctx, t, false, profiles, userId))), nextCursor };
 }
 
 export async function recentContacts(ctx: AppContext, userId: string) {

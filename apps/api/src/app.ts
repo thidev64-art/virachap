@@ -21,6 +21,8 @@ import { profileRoutes } from './modules/profiles/routes.js';
 import { webhookRoutes } from './modules/webhooks/routes.js';
 import { Notifier } from './modules/notifications/notifier.js';
 import { notificationRoutes } from './modules/notifications/routes.js';
+import { requestRoutes } from './modules/requests/routes.js';
+import { trustRoutes } from './modules/trust/routes.js';
 import { FakePushSender, type PushSender, resolveVapid, WebPushSender } from './modules/notifications/sender.js';
 import { createProviders, createRouter, MockProvider } from './providers/index.js';
 
@@ -168,6 +170,8 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
       await v1.register(merchantRoutes, { ctx });
       await v1.register(webhookRoutes, { ctx });
       await v1.register(notificationRoutes, { ctx });
+      await v1.register(requestRoutes, { ctx });
+      await v1.register(trustRoutes, { ctx });
     },
     { prefix: '/v1' },
   );

@@ -112,10 +112,13 @@ export const merchantQrNonces = pgTable('merchant_qr_nonces', {
   usedAt: ts('used_at').notNull().defaultNow(),
 });
 
+export const TRANSFER_TYPES = ['P2P', 'MERCHANT', 'REQUEST'] as const;
+
 export const quotes = pgTable('quotes', {
   id: uuid('id').primaryKey().defaultRandom(),
-  userId: uuid('user_id').notNull().references(() => users.id),
-  type: text('type', { enum: ['P2P', 'MERCHANT'] }).notNull().default('P2P'),
+  /** null : payeur sans compte (lien « Payez-moi »). */
+  userId: uuid('user_id').references(() => users.id),
+  type: text('type', { enum: TRANSFER_TYPES }).notNull().default('P2P'),
   merchantId: uuid('merchant_id').references(() => merchants.id),
   amount: money('amount').notNull(),
   fee: money('fee').notNull(),
@@ -146,9 +149,14 @@ export const transfers = pgTable(
   'transfers',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    userId: uuid('user_id').notNull().references(() => users.id),
+    /** Payeur. null : payeur sans compte ViraChap (lien « Payez-moi »), identifié par sourceMsisdn. */
+    userId: uuid('user_id').references(() => users.id),
     quoteId: uuid('quote_id').notNull().unique().references(() => quotes.id),
-    type: text('type', { enum: ['P2P', 'MERCHANT'] }).notNull().default('P2P'),
+    type: text('type', { enum: TRANSFER_TYPES }).notNull().default('P2P'),
+    /** Demande de paiement réglée par ce transfert. */
+    requestId: uuid('request_id').references(() => paymentRequests.id),
+    /** Nom donné par un payeur sans compte (facultatif). */
+    payerName: text('payer_name'),
     merchantId: uuid('merchant_id').references(() => merchants.id),
     status: text('status', { enum: TRANSFER_STATUSES }).notNull(),
     amount: money('amount').notNull(),
@@ -169,7 +177,14 @@ export const transfers = pgTable(
     createdAt: createdAt(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
-  (t) => [index('transfers_user_created_idx').on(t.userId, t.createdAt), index('transfers_status_idx').on(t.status, t.updatedAt)],
+  (t) => [
+    index('transfers_user_created_idx').on(t.userId, t.createdAt),
+    index('transfers_status_idx').on(t.status, t.updatedAt),
+    index('transfers_recipient_user_idx').on(t.recipientUserId, t.createdAt),
+    index('transfers_source_created_idx').on(t.sourceMsisdn, t.createdAt),
+    // Une demande ne peut avoir qu'un seul paiement en cours ou réussi : jamais payée deux fois.
+    uniqueIndex('transfers_request_active_uq').on(t.requestId).where(sql`${t.requestId} is not null and ${t.status} not in ('FAILED', 'REFUNDING', 'REFUNDED')`),
+  ],
 );
 
 export const transferEvents = pgTable(
@@ -288,6 +303,7 @@ export const NOTIFICATION_EVENTS = [
   'TRANSFER_REFUNDED',
   'MONEY_RECEIVED',
   'MERCHANT_PAYMENT_RECEIVED',
+  'REQUEST_PAID',
   'TEST',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
@@ -313,4 +329,49 @@ export const notificationOutbox = pgTable(
     index('notif_outbox_pending_idx').on(t.createdAt).where(sql`${t.sentAt} is null`),
     uniqueIndex('notif_outbox_once_uq').on(t.userId, t.event, t.transferId),
   ],
+);
+
+
+/**
+ * Demande de paiement (« Payez-moi ») : un lien public /p/<code> que n'importe qui peut régler
+ * depuis T-Money ou Flooz, sans compte. Usage unique.
+ */
+export const paymentRequests = pgTable(
+  'payment_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Identifiant public du lien (non devinable). */
+    code: text('code').notNull().unique(),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    amount: money('amount').notNull(),
+    note: text('note'),
+    /** Numéro du demandeur qui reçoit l'argent. */
+    payoutMsisdn: text('payout_msisdn').notNull(),
+    payoutNetwork: text('payout_network', { enum: ['TMONEY', 'FLOOZ'] }).notNull(),
+    status: text('status', { enum: ['OPEN', 'PAID', 'CANCELLED'] }).notNull().default('OPEN'),
+    expiresAt: ts('expires_at').notNull(),
+    paidAt: ts('paid_at'),
+    paidTransferId: uuid('paid_transfer_id'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('payment_requests_user_idx').on(t.userId, t.createdAt)],
+);
+
+export const REPORT_REASONS = ['SCAM', 'FAKE_REFUND', 'IMPERSONATION', 'OTHER'] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+/**
+ * Signalement d'un numéro par un utilisateur qui lui a déjà envoyé de l'argent.
+ * Un seul par utilisateur et par numéro ; seuls les signalements récents comptent.
+ */
+export const numberReports = pgTable(
+  'number_reports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    msisdn: text('msisdn').notNull(),
+    reporterId: uuid('reporter_id').notNull().references(() => users.id),
+    reason: text('reason', { enum: REPORT_REASONS }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('number_reports_once_uq').on(t.msisdn, t.reporterId), index('number_reports_msisdn_idx').on(t.msisdn, t.createdAt)],
 );

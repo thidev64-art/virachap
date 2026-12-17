@@ -16,6 +16,10 @@ import { Favorites } from './pages/favorites/Favorites';
 import { MerchantMode } from './pages/profile/MerchantMode';
 import { Profile } from './pages/profile/Profile';
 import { Receive } from './pages/receive/Receive';
+import { PayLink } from './pages/request/PayLink';
+import { RequestDetail } from './pages/request/RequestDetail';
+import { RequestNew } from './pages/request/RequestNew';
+import { Requests } from './pages/request/Requests';
 import { SendAmount } from './pages/send/SendAmount';
 import { SendProgress } from './pages/send/SendProgress';
 import { SendRecipient } from './pages/send/SendRecipient';
@@ -48,6 +52,8 @@ export function App() {
                 </Route>
                 <Route path="/connexion/pin" element={<PinGate />} />
                 <Route path="/connexion/profil" element={<RequireAuth><SetupProfile /></RequireAuth>} />
+                {/* Lien « Payez-moi » : public, avec ou sans compte */}
+                <Route path="/p/:code" element={<PayLink />} />
               </Route>
               <Route element={<RequireAuth><AppShell /></RequireAuth>}>
                 <Route index element={<Home />} />
@@ -57,6 +63,9 @@ export function App() {
                 <Route path="/transfers/return" element={<TransferReturn />} />
                 <Route path="/historique" element={<History />} />
                 <Route path="/recevoir" element={<Receive />} />
+                <Route path="/demander" element={<Requests />} />
+                <Route path="/demander/nouvelle" element={<RequestNew />} />
+                <Route path="/demander/:id" element={<RequestDetail />} />
                 <Route path="/payer" element={<Pay />} />
                 <Route path="/profil" element={<Profile />} />
                 <Route path="/profil/modifier" element={<EditProfile />} />

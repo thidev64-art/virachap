@@ -23,6 +23,8 @@ import { useSendFlow } from '../../state/sendFlow';
 import { FavoriteAvatar, favoriteSubtitle, useSendToFavorite } from '../favorites/Favorites';
 import { UserSearch } from '../favorites/UserSearch';
 import { draftForPhone, draftForUser } from './recipient';
+import { TrustCard } from './Trust';
+import { useRecipientCheck } from '../../lib/trust';
 import { SourcePicker } from './SourcePicker';
 import { useSource } from './useSource';
 import s from './send.module.css';
@@ -43,6 +45,7 @@ export function SendRecipient() {
   const { source, options } = useSource(from);
 
   const recipientMsisdn = mode === 'phone' ? normalizeMsisdn(draft.recipient) : null;
+  const trust = useRecipientCheck(recipientMsisdn);
   const detected = detectNetwork(draft.recipient);
   const mismatch = mode === 'phone' && draft.recipient.length >= 2 && detected !== null && detected !== to;
   const unknown = mode === 'phone' && draft.recipient.length >= 2 && detected === null;
@@ -139,6 +142,7 @@ export function SendRecipient() {
             </div>
           </div>
         )}
+        {recipientMsisdn && !mismatch && <TrustCard check={trust.check} loading={trust.loading} />}
         {unknown && (
           <div className={s.warn} role="status">
             <TriangleAlert aria-hidden />

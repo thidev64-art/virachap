@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, Share2 } from '../../design-system/icons';
+import { ChevronRight, Copy, LinkIcon, Share2 } from '../../design-system/icons';
 import { Page } from '../../app/Page';
 import { Button, EmptyState, IconButton, ListGroup, ListItem, NetworkBadge, QrCode, SegmentedControl, useToast, NetworkLogo } from '../../design-system';
 import { formatPhone } from '../../lib/format';
@@ -41,6 +41,19 @@ export function Receive() {
 
   return (
     <Page title="Recevoir" back="/">
+      <button type="button" className={s.askCard} onClick={() => navigate('/demander/nouvelle')}>
+        <span className={s.askIcon} aria-hidden>
+          <LinkIcon />
+        </span>
+        <span className={s.askText}>
+          <b>Demander un montant</b>
+          <span>Un lien « Payez-moi » à envoyer sur WhatsApp. On vous paie même sans ViraChap.</span>
+        </span>
+        <ChevronRight className={s.askChevron} aria-hidden />
+      </button>
+      <button type="button" className={s.askLink} onClick={() => navigate('/demander')}>
+        Mes demandes <ChevronRight aria-hidden />
+      </button>
       {wallets.length > 1 && (
         <SegmentedControl
           label="Numéro à partager"

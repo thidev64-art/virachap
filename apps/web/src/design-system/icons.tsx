@@ -7,6 +7,9 @@ import { forwardRef, type ComponentType } from 'react';
 import type { IconProps, IconWeight } from '@phosphor-icons/react';
 // Imports unitaires : seul le code des icônes utilisées est embarqué.
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react/dist/csr/ArrowCounterClockwise';
+import { HandCoinsIcon } from '@phosphor-icons/react/dist/csr/HandCoins';
+import { LinkSimpleIcon } from '@phosphor-icons/react/dist/csr/LinkSimple';
+import { WhatsappLogoIcon } from '@phosphor-icons/react/dist/csr/WhatsappLogo';
 import { ArrowDownLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowDownLeft';
 import { ArrowRightIcon } from '@phosphor-icons/react/dist/csr/ArrowRight';
 import { ArrowSquareOutIcon } from '@phosphor-icons/react/dist/csr/ArrowSquareOut';
@@ -41,6 +44,8 @@ import { PaperPlaneTiltIcon } from '@phosphor-icons/react/dist/csr/PaperPlaneTil
 import { PlusIcon } from '@phosphor-icons/react/dist/csr/Plus';
 import { QrCodeIcon } from '@phosphor-icons/react/dist/csr/QrCode';
 import { ScanIcon } from '@phosphor-icons/react/dist/csr/Scan';
+import { FlagIcon } from '@phosphor-icons/react/dist/csr/Flag';
+import { SealCheckIcon } from '@phosphor-icons/react/dist/csr/SealCheck';
 import { ShieldCheckIcon } from '@phosphor-icons/react/dist/csr/ShieldCheck';
 import { ShieldWarningIcon } from '@phosphor-icons/react/dist/csr/ShieldWarning';
 import { SignOutIcon } from '@phosphor-icons/react/dist/csr/SignOut';
@@ -93,6 +98,8 @@ export const CameraOff = withWeight(CameraSlashIcon, 'duotone', 'CameraOff');
 export const Keyboard = withWeight(KeyboardIcon, 'duotone', 'Keyboard');
 export const Lock = withWeight(LockIcon, 'duotone', 'Lock');
 export const ShieldCheck = withWeight(ShieldCheckIcon, 'duotone', 'ShieldCheck');
+export const Flag = withWeight(FlagIcon, 'duotone', 'Flag');
+export const SealCheck = withWeight(SealCheckIcon, 'fill', 'SealCheck');
 export const ShieldAlert = withWeight(ShieldWarningIcon, 'duotone', 'ShieldAlert');
 export const Trash2 = withWeight(TrashIcon, 'duotone', 'Trash2');
 export const Star = withWeight(StarIcon, 'duotone', 'Star');
@@ -101,6 +108,9 @@ export const Person = withWeight(UserIcon, 'fill', 'Person');
 export const AtSign = withWeight(AtIcon, 'bold', 'AtSign');
 export const Pencil = withWeight(PencilSimpleIcon, 'duotone', 'Pencil');
 export const UserPlus = withWeight(UserPlusIcon, 'duotone', 'UserPlus');
+export const HandCoins = withWeight(HandCoinsIcon, 'duotone', 'HandCoins');
+export const LinkIcon = withWeight(LinkSimpleIcon, 'bold', 'LinkIcon');
+export const WhatsApp = withWeight(WhatsappLogoIcon, 'fill', 'WhatsApp');
 
 // Icônes en ligne (bold : lisibles en petit)
 export const ArrowRight = withWeight(ArrowRightIcon, 'bold', 'ArrowRight');

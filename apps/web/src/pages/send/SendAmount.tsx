@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
-import { ArrowRight, ChevronRight, Lock } from '../../design-system/icons';
+import { ArrowRight, ChevronRight, Lock, SealCheck } from '../../design-system/icons';
 import { api, ApiError, errorMessage, type Quote } from '../../api';
 import { Page } from '../../app/Page';
 import { AmountDisplay, Avatar, Button, NetworkBadge, NetworkLogo, NumericKeypad, PinPad, Sheet, Skeleton } from '../../design-system';
@@ -15,6 +15,8 @@ import { LIMITS } from '../../lib/transfer';
 import { useSendFlow } from '../../state/sendFlow';
 import { SourcePicker } from './SourcePicker';
 import { useSource } from './useSource';
+import { ScamCheckSheet, TrustCard } from './Trust';
+import { markScamCheckDone, needsScamCheck, scamCheckDone, useRecipientCheck } from '../../lib/trust';
 import s from './send.module.css';
 
 const MIN = LIMITS.min;
@@ -34,6 +36,8 @@ export function SendAmount() {
   const targetKey = username ? `@${username}` : recipient;
   const max = LIMITS.perTransaction;
   const [requote, setRequote] = useState(0);
+  const trust = useRecipientCheck(username ? null : recipient);
+  const [scamCheck, setScamCheck] = useState(false);
 
   const amount = parseInt(draft.amount || '0', 10);
   const debounced = useDebounced(amount, 350);
@@ -71,7 +75,7 @@ export function SendAmount() {
   const tooLow = amount > 0 && amount < MIN;
   const tooHigh = amount > max;
   const canContinue = !!fresh && !!source && !tooLow && !tooHigh;
-  const name = draft.recipientName;
+  const name = draft.recipientName || trust.check?.user?.displayName || null;
 
   const onKey = (k: Parameters<typeof applyAmountKey>[1]) => {
     const r = applyAmountKey(draft.amount, k, { maxDigits: 7 });
@@ -83,6 +87,10 @@ export function SendAmount() {
   };
 
   const openRecap = () => {
+    if (recipient && !username && needsScamCheck(trust.check) && !scamCheckDone(recipient)) {
+      setScamCheck(true);
+      return;
+    }
     idemKey.current = uuid();
     setPinError(null);
     setSheet('recap');
@@ -121,13 +129,21 @@ export function SendAmount() {
   return (
     <Page title="Montant" back="/envoyer" className={s.amountPage}>
       <button type="button" className={s.recipient} onClick={() => navigate('/envoyer')} aria-label="Modifier le bénéficiaire">
-        <Avatar name={name || draft.recipient} src={draft.recipientAvatar} size={48} network={to} />
+        <Avatar name={name || draft.recipient} src={draft.recipientAvatar || trust.check?.user?.avatarUrl} size={48} network={to} />
         <span className={s.recipientText}>
-          <span className={s.recipientName}>{name || 'Bénéficiaire'}</span>
+          <span className={s.recipientName}>
+            {name || 'Bénéficiaire'}
+            {!username && trust.check?.user && <SealCheck aria-label="Utilisateur ViraChap vérifié" className={s.seal} />}
+          </span>
           <span className={s.recipientNum}>{username ? `@${username}` : formatPhone(recipient!)}</span>
         </span>
         <NetworkBadge network={to} size="sm" />
       </button>
+      {!username && (trust.loading || (trust.check && !trust.check.self && (trust.check.reports > 0 || (!trust.check.known && !trust.check.user)))) ? (
+        <div className={s.trust}>
+          <TrustCard check={trust.check} loading={trust.loading} compact />
+        </div>
+      ) : null}
 
       <div className={s.amountZone}>
         <div key={rejected} className={cx(s.amountWrap, rejected > 0 && s.reject)}>
@@ -179,6 +195,17 @@ export function SendAmount() {
       </div>
 
       <SourcePicker open={picker} onClose={() => setPicker(false)} network={from} options={options} value={source?.msisdn} onPick={(w) => update({ sourceMsisdn: w.msisdn })} />
+
+      <ScamCheckSheet
+        open={scamCheck}
+        check={trust.check}
+        onClose={() => setScamCheck(false)}
+        onContinue={() => {
+          markScamCheckDone(recipient!);
+          setScamCheck(false);
+          window.setTimeout(openRecap, 320);
+        }}
+      />
 
       <Sheet open={!!sheet} onClose={() => !busy && setSheet(null)} locked={busy} title={sheet === 'pin' ? undefined : 'Récapitulatif'}>
         {sheet === 'recap' && quote && source && (

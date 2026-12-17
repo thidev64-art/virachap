@@ -34,7 +34,7 @@ export function TransactionRow({ transfer: t, mine = new Set(), onClick }: Trans
               <Store aria-hidden />
             </span>
           ) : (
-            <Avatar name={name} src={isIn ? null : t.recipientUser?.avatarUrl} size={40} />
+            <Avatar name={name} src={isIn ? (t.payer?.user?.avatarUrl ?? null) : t.recipientUser?.avatarUrl} size={40} />
           )}
           <span className={cx(s.dir, isIn ? s.in : s.out)} aria-hidden>
             {isIn ? <ArrowDownLeft /> : <ArrowUpRight />}

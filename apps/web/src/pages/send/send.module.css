@@ -103,3 +103,7 @@
 .favBtn svg { width: 18px; height: 18px; }
 .favBtnOn { color: var(--c-text-2); }
 .favBtnOn svg { color: #f5b301; }
+
+/* Anti-arnaque */
+.trust { margin-top: var(--s-2); }
+.seal { width: 16px; height: 16px; margin-left: 4px; vertical-align: -2px; color: var(--c-tint); }

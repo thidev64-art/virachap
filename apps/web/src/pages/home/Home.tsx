@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ArrowUpRight, AtSign, Bell, Cardholder, History, Plus, QrCode, ScanLine, X } from '../../design-system/icons';
+import { ArrowUpRight, AtSign, Bell, Cardholder, History, LinkIcon, Plus, QrCode, ScanLine, X } from '../../design-system/icons';
 import { api, isTerminal, type Contact, type Favorite, type Transfer } from '../../api';
 import { Page } from '../../app/Page';
 import { Avatar, EmptyState, GlassWallet, Sheet, Skeleton, SkeletonRow, TransactionRow } from '../../design-system';
@@ -126,6 +126,7 @@ export function Home() {
 
       {/* Raccourcis */}
       <nav className={s.tiles} aria-label="Raccourcis">
+        <Tile to="/demander/nouvelle" icon={<LinkIcon />} label="Demander" />
         <Tile to="/recevoir" icon={<QrCode />} label="Recevoir" />
         <Tile to="/profil" icon={<Cardholder />} label="Mes numéros" />
         <Tile to="/historique" icon={<History />} label="Historique" />

@@ -9,3 +9,44 @@
 .help { margin: var(--s-4) 0; text-align: center; color: var(--c-text-3); font-size: var(--fs-sm); }
 .row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
 .h2 { margin: var(--s-6) 0 var(--s-3); font-size: var(--fs-lg); font-weight: var(--fw-bold); }
+
+/* Entrée vers « Payez-moi » */
+.askCard {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  padding: var(--s-4);
+  border-radius: var(--r-lg);
+  background: var(--vc-ink-900);
+  color: #fff;
+  text-align: left;
+}
+.askCard:active { transform: scale(0.985); }
+.askIcon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--vc-lime-400);
+  color: var(--vc-ink-900);
+}
+.askIcon svg { width: 22px; height: 22px; }
+.askText { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.askText b { font-weight: var(--fw-bold); }
+.askText span { font-size: var(--fs-sm); color: rgba(255, 255, 255, 0.65); line-height: 1.35; }
+.askChevron { flex: none; width: 18px; height: 18px; color: rgba(255, 255, 255, 0.5); }
+.askLink {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  width: 100%;
+  margin: var(--s-2) 0 var(--s-4);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--c-tint);
+}
+.askLink svg { width: 14px; height: 14px; }

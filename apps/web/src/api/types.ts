@@ -106,7 +106,7 @@ export interface TransferEvent {
   at: string;
 }
 
-export type TransferType = 'P2P' | 'MERCHANT';
+export type TransferType = 'P2P' | 'MERCHANT' | 'REQUEST';
 
 export interface Transfer {
   id: string;
@@ -124,6 +124,11 @@ export interface Transfer {
   /** Destinataire désigné par pseudo (son numéro est alors masqué) */
   recipientUser?: PublicProfile | null;
   merchant: { id: string; name: string } | null;
+  /** Paiement reçu sur une de mes demandes « Payez-moi » */
+  incoming?: boolean;
+  requestId?: string | null;
+  /** Qui m'a payé (paiement reçu uniquement) */
+  payer?: { name: string | null; user: PublicProfile | null } | null;
   /** Page de confirmation de l'agrégateur, tant que PENDING_COLLECTION */
   paymentUrl: string | null;
   failureReason: string | null;
@@ -197,6 +202,74 @@ export class ApiError extends Error {
   }
 }
 
+/** Statut d'une demande « Payez-moi » : PENDING = un paiement est en cours de confirmation. */
+export type RequestStatus = 'OPEN' | 'PENDING' | 'PAID' | 'CANCELLED' | 'EXPIRED';
+
+/** Ma demande de paiement (vue du demandeur). */
+export interface PaymentRequest {
+  id: string;
+  code: string;
+  url: string;
+  amount: number;
+  note: string | null;
+  status: RequestStatus;
+  network: Network;
+  payoutMsisdn: string;
+  expiresAt: string;
+  createdAt: string;
+  paidAt: string | null;
+  payment: { transferId: string; status: TransferStatus; payerName: string | null; payerMsisdn: string; payerNetwork: Network } | null;
+}
+
+/** Ce que voit le payeur sur /p/<code> : jamais le numéro complet du demandeur. */
+export interface PublicRequest {
+  code: string;
+  url: string;
+  amount: number;
+  note: string | null;
+  status: RequestStatus;
+  requester: { displayName: string | null; username: string | null; avatarUrl: string | null; phone: string };
+  network: Network;
+  fee: number;
+  total: number;
+  currency: 'XOF';
+  expiresAt: string;
+}
+
+export interface PayAttempt {
+  id: string;
+  status: TransferStatus;
+  amount: number;
+  fee: number;
+  total: number;
+  from: Network;
+  to: Network;
+  payerMsisdn: string;
+  paymentUrl: string | null;
+  failureReason: string | null;
+  createdAt: string;
+}
+
+export type ReportReason = 'SCAM' | 'FAKE_REFUND' | 'IMPERSONATION' | 'OTHER';
+
+/** Ce que l'appli sait d'un numéro avant d'y envoyer de l'argent (anti-arnaque). */
+export interface RecipientCheck {
+  msisdn: string;
+  network: Network | null;
+  self: boolean;
+  /** Déjà payé avec succès, ou en favori. */
+  known: boolean;
+  sentCount: number;
+  lastSentAt: string | null;
+  /** Titulaire ViraChap (numéro de connexion vérifié par SMS). Nom choisi par lui. */
+  user: (PublicProfile & { username: string | null; memberSince: string }) | null;
+  /** Utilisateurs distincts qui l'ont signalé (0 sous le seuil d'affichage). */
+  reports: number;
+  reportReasons: ReportReason[];
+  myReport: ReportReason | null;
+  canReport: boolean;
+}
+
 /** Interface unique implémentée par le client HTTP et par l'API simulée. */
 export interface ApiClient {
   readonly isMock: boolean;
@@ -227,6 +300,17 @@ export interface ApiClient {
   unsubscribePush(endpoint: string): Promise<void>;
   /** Envoie une notification de test sur tous mes appareils. */
   testPush(): Promise<{ devices: number }>;
+  createRequest(input: { amount: number; note?: string | null; walletId: string }): Promise<PaymentRequest>;
+  listRequests(): Promise<PaymentRequest[]>;
+  getRequest(id: string): Promise<PaymentRequest>;
+  cancelRequest(id: string): Promise<PaymentRequest>;
+  /** Public : page du lien /p/<code> */
+  getPublicRequest(code: string): Promise<PublicRequest>;
+  payRequest(code: string, input: { msisdn: string; payerName?: string | null }): Promise<{ attempt: PayAttempt; token: string }>;
+  getPayAttempt(code: string, id: string, token: string): Promise<PayAttempt>;
+  checkRecipient(msisdn: string): Promise<RecipientCheck>;
+  reportNumber(msisdn: string, reason: ReportReason): Promise<RecipientCheck>;
+  withdrawReport(msisdn: string): Promise<RecipientCheck>;
   quote(input: QuoteRequest): Promise<Quote>;
   createTransfer(input: CreateTransferRequest, idempotencyKey: string): Promise<Transfer>;
   listTransfers(cursor?: string | null, limit?: number): Promise<Page<Transfer>>;

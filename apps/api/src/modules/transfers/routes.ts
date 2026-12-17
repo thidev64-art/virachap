@@ -111,6 +111,7 @@ export async function transferRoutes(app: FastifyInstance, { ctx }: { ctx: AppCo
 
   app.get('/transfers/:id', { preHandler: authenticate }, async (req) => {
     const { id } = parse(z.object({ id: z.uuid() }), req.params);
-    return transferView(ctx, await getTransfer(ctx, requireUser(req), id), true);
+    const userId = requireUser(req);
+    return transferView(ctx, await getTransfer(ctx, userId, id), true, undefined, userId);
   });
 }

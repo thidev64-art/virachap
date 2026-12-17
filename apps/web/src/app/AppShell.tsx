@@ -13,7 +13,7 @@ export const TABS: TabItem[] = [
 ];
 
 function activeTab(path: string): string | null {
-  if (path === '/' || path.startsWith('/recevoir')) return 'home';
+  if (path === '/' || path.startsWith('/recevoir') || path.startsWith('/demander')) return 'home';
   if (path.startsWith('/historique')) return 'history';
   if (path.startsWith('/envoyer')) return 'send';
   if (path.startsWith('/payer')) return 'pay';
@@ -21,7 +21,7 @@ function activeTab(path: string): string | null {
   return null;
 }
 
-const HIDE_TABBAR = [/^\/envoyer\/.+/, /^\/profil\/pin/, /^\/design/];
+const HIDE_TABBAR = [/^\/envoyer\/.+/, /^\/demander\/.+/, /^\/profil\/pin/, /^\/design/];
 
 export function AppShell() {
   const { pathname } = useLocation();

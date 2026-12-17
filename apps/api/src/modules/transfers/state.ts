@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import type { Tx } from '../../db/index.js';
 import { type TransferStatus, transferEvents, transfers } from '../../db/schema.js';
 import { enqueueForTransition } from '../notifications/outbox.js';
+import { onRequestTransition } from '../requests/service.js';
 
 export const TRANSITIONS: Record<TransferStatus, TransferStatus[]> = {
   PENDING_COLLECTION: ['COLLECTED', 'FAILED'],
@@ -35,6 +36,7 @@ export async function transition(
     .returning();
   await tx.insert(transferEvents).values({ transferId: t.id, fromStatus: t.status, toStatus: to, note: note ?? null, data: data ?? null });
   // Notifications push : écrites dans la même transaction, envoyées après validation.
+  await onRequestTransition(tx, updated!);
   await enqueueForTransition(tx, updated!);
   return updated!;
 }

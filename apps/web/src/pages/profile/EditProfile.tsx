@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { api, errorMessage, type UsernameAvailability } from '../../api';
+import { api, ApiError, errorMessage, type UsernameAvailability } from '../../api';
 import { Page } from '../../app/Page';
 import { Avatar, Button, Input, useToast } from '../../design-system';
 import { AtSign, Camera, Check, X } from '../../design-system/icons';
@@ -54,6 +54,7 @@ export function ProfileEditor({ submitLabel, onDone, secondary }: { submitLabel:
   const [photoBusy, setPhotoBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const check = useUsernameCheck(username, me?.username ?? null);
 
   // Le profil arrive après le premier rendu (onboarding) : pré-remplir une fois.
@@ -99,6 +100,7 @@ export function ProfileEditor({ submitLabel, onDone, secondary }: { submitLabel:
   const save = async () => {
     setBusy(true);
     setError(null);
+    setNameError(null);
     try {
       if (usernameChanged || nameChanged) {
         await api.updateProfile({
@@ -109,7 +111,8 @@ export function ProfileEditor({ submitLabel, onDone, secondary }: { submitLabel:
       }
       onDone();
     } catch (e) {
-      setError(errorMessage(e));
+      if (e instanceof ApiError && e.code === 'DISPLAY_NAME_RESERVED') setNameError(errorMessage(e));
+      else setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -152,7 +155,7 @@ export function ProfileEditor({ submitLabel, onDone, secondary }: { submitLabel:
         )}
       </div>
 
-      <Input label="Nom affiché" placeholder="Ex. Afi Mensah" value={name} maxLength={40} autoComplete="name" onChange={(e) => setName(e.target.value)} />
+      <Input label="Nom affiché" placeholder="Ex. Afi Mensah" value={name} maxLength={40} autoComplete="name" onChange={(e) => (setName(e.target.value), setNameError(null))} error={nameError ?? undefined} />
       <Input
         label="Pseudo"
         placeholder="votrepseudo"

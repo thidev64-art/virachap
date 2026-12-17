@@ -1,7 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import type { Network } from '../../config/networks.js';
 import type { DB } from '../../db/index.js';
-import { favorites, merchants, type NotificationEvent, transfers, users } from '../../db/schema.js';
+import { favorites, merchants, type NotificationEvent, paymentRequests, transfers, users } from '../../db/schema.js';
 
 /**
  * Contenu des notifications, façon iOS : titre court (le nom de l'app est déjà affiché par le système),
@@ -33,9 +33,12 @@ async function userLabel(db: DB, userId: string | null): Promise<string | null> 
 
 /** Nom du destinataire vu par l'expéditeur : son favori, sinon son nom ViraChap, sinon le numéro. */
 async function recipientLabel(db: DB, t: TransferRow): Promise<string> {
-  const [fav] = t.recipientUserId
-    ? await db.select({ name: favorites.name }).from(favorites).where(and(eq(favorites.userId, t.userId), eq(favorites.contactUserId, t.recipientUserId)))
-    : await db.select({ name: favorites.name }).from(favorites).where(and(eq(favorites.userId, t.userId), eq(favorites.msisdn, t.recipientMsisdn)));
+  const payer = t.userId;
+  const [fav] = !payer
+    ? []
+    : t.recipientUserId
+    ? await db.select({ name: favorites.name }).from(favorites).where(and(eq(favorites.userId, payer), eq(favorites.contactUserId, t.recipientUserId)))
+    : await db.select({ name: favorites.name }).from(favorites).where(and(eq(favorites.userId, payer), eq(favorites.msisdn, t.recipientMsisdn)));
   if (fav) return fav.name;
   return (await userLabel(db, t.recipientUserId)) ?? phone(t.recipientMsisdn);
 }
@@ -70,6 +73,16 @@ export async function buildContent(db: DB, event: NotificationEvent, transferId:
     case 'MONEY_RECEIVED': {
       const sender = (await userLabel(db, t.userId)) ?? phone(t.sourceMsisdn);
       return { title: 'Argent reçu', body: `${sender} vous a envoyé ${fcfa(t.receive)} sur ${net(t.toNetwork)}.`, path: '/historique', tag: `r-${t.id}` };
+    }
+    case 'REQUEST_PAID': {
+      const payer = (await userLabel(db, t.userId)) ?? t.payerName ?? phone(t.sourceMsisdn);
+      const [req] = t.requestId ? await db.select({ id: paymentRequests.id, note: paymentRequests.note }).from(paymentRequests).where(eq(paymentRequests.id, t.requestId)) : [];
+      return {
+        title: 'Demande payée',
+        body: `${payer} vous a payé ${fcfa(t.receive)}${req?.note ? ` · ${req.note}` : ''}.`,
+        path: req ? `/demander/${req.id}` : '/historique',
+        tag: `q-${t.id}`,
+      };
     }
     case 'MERCHANT_PAYMENT_RECEIVED':
       return { title: 'Paiement reçu', body: `${fcfa(t.amount)} reçus · ${merchantName}.`, path: '/profil/marchand', tag: `m-${t.id}` };

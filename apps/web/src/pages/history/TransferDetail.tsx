@@ -6,6 +6,8 @@ import { formatAmount, formatDateTime, formatPhone } from '../../lib/format';
 import { STATUS_META, buildTimeline } from '../../lib/status';
 import { counterpartyLabel, directionOf, shortRef } from '../../lib/transfer';
 import { useMyNumbers } from '../../state/auth';
+import { useRecipientCheck } from '../../lib/trust';
+import { ReportNumber } from '../send/Trust';
 import s from './history.module.css';
 
 /** Contenu de la feuille de détail : montant, statut, chronologie, référence. */
@@ -13,6 +15,9 @@ export function TransferDetail({ transfer: initial }: { transfer: Transfer }) {
   const [t, setT] = useState(initial);
   const toast = useToast();
   const mine = useMyNumbers();
+  // Signalable : un envoi de ma part vers un numéro saisi (pas un pseudo, pas un marchand, pas un de mes numéros).
+  const reportable = !t.incoming && t.type === 'P2P' && !t.recipientUser && !mine.has(t.recipientMsisdn);
+  const trust = useRecipientCheck(reportable ? t.recipientMsisdn : null);
 
   // La liste ne contient pas les événements : on charge le détail, puis on suit s'il est en cours.
   useEffect(() => {
@@ -108,11 +113,11 @@ export function TransferDetail({ transfer: initial }: { transfer: Transfer }) {
         )}
         <div>
           <dt>{isIn ? 'Expéditeur' : 'Depuis'}</dt>
-          <dd>{formatPhone(t.sourceMsisdn)}</dd>
+          <dd>{t.incoming && t.payer?.name ? `${t.payer.name} · ${formatPhone(t.sourceMsisdn)}` : formatPhone(t.sourceMsisdn)}</dd>
         </div>
         <div>
-          <dt>{t.type === 'MERCHANT' ? 'Marchand' : 'Bénéficiaire'}</dt>
-          <dd>{t.merchant ? t.merchant.name : t.recipientUser ? `@${t.recipientUser.username}` : formatPhone(t.recipientMsisdn)}</dd>
+          <dt>{t.type === 'MERCHANT' ? 'Marchand' : t.incoming ? 'Reçu sur' : 'Bénéficiaire'}</dt>
+          <dd>{t.merchant ? t.merchant.name : t.incoming ? formatPhone(t.recipientMsisdn) : t.recipientUser ? `@${t.recipientUser.username}` : formatPhone(t.recipientMsisdn)}</dd>
         </div>
         <div>
           <dt>Date</dt>
@@ -130,6 +135,7 @@ export function TransferDetail({ transfer: initial }: { transfer: Transfer }) {
       <Button variant="secondary" block icon={<Share2 />} onClick={share}>
         Partager le reçu
       </Button>
+      {trust.check && <ReportNumber check={trust.check} onChange={trust.update} />}
     </div>
   );
 }

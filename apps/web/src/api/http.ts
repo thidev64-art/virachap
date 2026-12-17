@@ -16,6 +16,10 @@ import {
   type Transfer,
   type VerifyOtpResponse,
   type Wallet,
+  type PaymentRequest,
+  type PublicRequest,
+  type PayAttempt,
+  type RecipientCheck,
 } from './types';
 
 export interface HttpApiOptions {
@@ -172,6 +176,9 @@ export function createHttpApi(baseUrl: string, opts: HttpApiOptions = {}): HttpA
     setAvatar: (image) => request<PublicProfile>('PUT', '/me/avatar', { image }),
     removeAvatar: () => request<PublicProfile>('DELETE', '/me/avatar'),
     usernameAvailable: (u) => request<UsernameAvailability>('GET', `/users/username-available?username=${encodeURIComponent(u)}`),
+    checkRecipient: (m) => request<RecipientCheck>('GET', `/recipients/check?msisdn=${encodeURIComponent(m)}`),
+    reportNumber: (msisdn, reason) => request<RecipientCheck>('POST', '/reports', { msisdn, reason }),
+    withdrawReport: (msisdn) => request<RecipientCheck>('POST', '/reports/withdraw', { msisdn }),
     lookupUser: (u) => request<UserLookup>('GET', `/users/lookup?username=${encodeURIComponent(u)}`),
     async listFavorites() {
       return (await request<{ favorites: Favorite[] }>('GET', '/favorites')).favorites;
@@ -191,6 +198,14 @@ export function createHttpApi(baseUrl: string, opts: HttpApiOptions = {}): HttpA
       await request('DELETE', '/push/subscriptions', { endpoint });
     },
     testPush: () => request<{ devices: number }>('POST', '/push/test'),
+    createRequest: (input) => request<PaymentRequest>('POST', '/requests', input),
+    listRequests: async () => (await request<{ items: PaymentRequest[] }>('GET', '/requests')).items,
+    getRequest: (id) => request<PaymentRequest>('GET', `/requests/${encodeURIComponent(id)}`),
+    cancelRequest: (id) => request<PaymentRequest>('POST', `/requests/${encodeURIComponent(id)}/cancel`),
+    getPublicRequest: (code) => request<PublicRequest>('GET', `/pay/${encodeURIComponent(code)}`),
+    payRequest: (code, input) => request<{ attempt: PayAttempt; token: string }>('POST', `/pay/${encodeURIComponent(code)}`, input),
+    getPayAttempt: (code, id, token) =>
+      request<PayAttempt>('GET', `/pay/${encodeURIComponent(code)}/attempts/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`),
     quote: (input) => request<Quote>('POST', '/quotes', input),
     createTransfer: (input, key) => request<Transfer>('POST', '/transfers', input, { 'Idempotency-Key': key }),
     listTransfers(cursor, limit = 20) {

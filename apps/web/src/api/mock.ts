@@ -20,6 +20,11 @@ import {
   type Transfer,
   type TransferStatus,
   type Wallet,
+  type PaymentRequest,
+  type PayAttempt,
+  type RequestStatus,
+  type RecipientCheck,
+  type ReportReason,
 } from './types';
 
 export const MOCK_OTP = '123456';
@@ -47,6 +52,18 @@ const DIRECTORY: Array<PublicProfile & { wallets: Partial<Record<Network, string
   { username: 'ama.d', displayName: 'Ama Dzifa', avatarUrl: null, wallets: { FLOOZ: '+22898334455' } },
   { username: 'yao_t', displayName: 'Yao Tchalla', avatarUrl: null, wallets: { TMONEY: '+22891778899' } },
 ];
+/** Démo anti-arnaque : un numéro déjà signalé par d'autres utilisateurs. */
+const MOCK_FLAGGED: Record<string, { reports: number; reasons: ReportReason[] }> = {
+  '+22896000666': { reports: 14, reasons: ['FAKE_REFUND', 'IMPERSONATION'] },
+};
+const REPORTS_KEY = 'vc.mock.reports';
+const loadReports = (): Record<string, ReportReason> => {
+  try {
+    return JSON.parse(localStorage.getItem(REPORTS_KEY) ?? '{}');
+  } catch {
+    return {};
+  }
+};
 const USERNAME_RE = /^[a-z][a-z0-9_.]{2,19}$/;
 const RESERVED = new Set(['admin', 'support', 'virachap', 'tmoney', 'flooz', 'moov', 'yas']);
 const normUser = (u: string) => u.trim().replace(/^@+/, '').toLowerCase();
@@ -55,6 +72,70 @@ const publicOf = (d: (typeof DIRECTORY)[number]): PublicProfile => ({ username: 
 const networksOf = (d: (typeof DIRECTORY)[number]) => (Object.keys(d.wallets) as Network[]).sort();
 
 const wait = (min = 250, max = 700) => new Promise((r) => setTimeout(r, min + Math.random() * (max - min)));
+
+// ---------- demandes « Payez-moi » (démo) ----------
+interface MockRequest {
+  id: string;
+  code: string;
+  amount: number;
+  note: string | null;
+  network: Network;
+  payoutMsisdn: string;
+  createdAt: string;
+  expiresAt: string;
+  cancelled: boolean;
+  attempt: { id: string; msisdn: string; from: Network; payerName: string | null; createdAt: string } | null;
+}
+const REQUESTS_KEY = 'vc.mock.requests';
+const MOCK_SETTLE_MS = 3500;
+function loadRequests(): MockRequest[] {
+  try {
+    return JSON.parse(localStorage.getItem(REQUESTS_KEY) ?? '[]') as MockRequest[];
+  } catch {
+    return [];
+  }
+}
+function saveRequests(rs: MockRequest[]) {
+  localStorage.setItem(REQUESTS_KEY, JSON.stringify(rs.slice(0, 50)));
+}
+const attemptDone = (r: MockRequest) => !!r.attempt && Date.now() - new Date(r.attempt.createdAt).getTime() > MOCK_SETTLE_MS;
+function attemptOf(r: MockRequest): PayAttempt {
+  const a = r.attempt!;
+  const fee = computeFee(r.amount);
+  return {
+    id: a.id,
+    status: attemptDone(r) ? 'COMPLETED' : 'PENDING_COLLECTION',
+    amount: r.amount,
+    fee,
+    total: r.amount + fee,
+    from: a.from,
+    to: r.network,
+    payerMsisdn: a.msisdn,
+    paymentUrl: null,
+    failureReason: null,
+    createdAt: a.createdAt,
+  };
+}
+function requestView(r: MockRequest): PaymentRequest {
+  const paid = attemptDone(r);
+  const status: RequestStatus = paid ? 'PAID' : r.attempt ? 'PENDING' : r.cancelled ? 'CANCELLED' : new Date(r.expiresAt).getTime() < Date.now() ? 'EXPIRED' : 'OPEN';
+  return {
+    id: r.id,
+    code: r.code,
+    url: `${location.origin}/p/${r.code}`,
+    amount: r.amount,
+    note: r.note,
+    status,
+    network: r.network,
+    payoutMsisdn: r.payoutMsisdn,
+    expiresAt: r.expiresAt,
+    createdAt: r.createdAt,
+    paidAt: paid ? new Date(new Date(r.attempt!.createdAt).getTime() + MOCK_SETTLE_MS).toISOString() : null,
+    payment: r.attempt
+      ? { transferId: r.attempt.id, status: paid ? 'COMPLETED' : 'PENDING_COLLECTION', payerName: r.attempt.payerName, payerMsisdn: r.attempt.msisdn, payerNetwork: r.attempt.from }
+      : null,
+  };
+}
 
 function fail(status: number, code: string, details?: Record<string, unknown>): never {
   throw new ApiError(status, code, messageForCode(code, details), details);
@@ -566,6 +647,142 @@ export function createMockApi(): ApiClient {
         data: { url: '/' },
       });
       return { devices: reg ? 1 : 0 };
+    },
+
+    // Démo « Payez-moi » : les demandes sont gardées dans ce navigateur ; un paiement aboutit en ~3 s.
+    async createRequest(input) {
+      await wait(250, 500);
+      const s = requireAuth();
+      const w = s.wallets.find((x) => x.id === input.walletId);
+      if (!w) fail(404, 'WALLET_NOT_FOUND');
+      if (input.amount < 100) fail(400, 'AMOUNT_TOO_LOW');
+      if (input.amount > LIMITS.perTransaction) fail(400, 'AMOUNT_TOO_HIGH');
+      const note = (input.note ?? '').trim() || null;
+      if (note && /(https?:|www\.|@|\d[\d\s.-]{6,}\d)/i.test(note)) fail(400, 'NOTE_INVALID');
+      const code = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'[b % 57]).join('');
+      const r: MockRequest = {
+        id: uuid(),
+        code,
+        amount: input.amount,
+        note,
+        network: w.network,
+        payoutMsisdn: w.msisdn,
+        createdAt: new Date().toISOString(),
+        expiresAt: new Date(Date.now() + 7 * 86400_000).toISOString(),
+        cancelled: false,
+        attempt: null,
+      };
+      saveRequests([r, ...loadRequests()]);
+      return requestView(r);
+    },
+    async listRequests() {
+      await wait(200, 400);
+      requireAuth();
+      return loadRequests().map(requestView);
+    },
+    async getRequest(id) {
+      await wait(100, 200);
+      requireAuth();
+      const r = loadRequests().find((x) => x.id === id);
+      if (!r) fail(404, 'REQUEST_NOT_FOUND');
+      return requestView(r);
+    },
+    async cancelRequest(id) {
+      await wait(200, 300);
+      requireAuth();
+      const all = loadRequests();
+      const r = all.find((x) => x.id === id);
+      if (!r) fail(404, 'REQUEST_NOT_FOUND');
+      if (requestView(r).status === 'PAID') fail(409, 'REQUEST_ALREADY_PAID');
+      r.cancelled = true;
+      saveRequests(all);
+      return requestView(r);
+    },
+    async getPublicRequest(code) {
+      await wait(200, 400);
+      const r = loadRequests().find((x) => x.code === code);
+      if (!r) fail(404, 'REQUEST_NOT_FOUND');
+      const s = loadSession();
+      const fee = computeFee(r.amount);
+      return {
+        code: r.code,
+        url: `${location.origin}/p/${r.code}`,
+        amount: r.amount,
+        note: r.note,
+        status: requestView(r).status,
+        requester: { displayName: s?.displayName ?? null, username: s?.username ?? null, avatarUrl: s?.avatar ?? null, phone: `+228 •• •• ${r.payoutMsisdn.slice(-4, -2)} ${r.payoutMsisdn.slice(-2)}` },
+        network: r.network,
+        fee,
+        total: r.amount + fee,
+        currency: 'XOF',
+        expiresAt: r.expiresAt,
+      };
+    },
+    async payRequest(code, input) {
+      await wait(400, 700);
+      const all = loadRequests();
+      const r = all.find((x) => x.code === code);
+      if (!r) fail(404, 'REQUEST_NOT_FOUND');
+      const msisdn = normalizeMsisdn(input.msisdn);
+      if (!msisdn) fail(400, 'VALIDATION_ERROR');
+      const from = detectNetwork(msisdn);
+      if (!from) fail(400, 'UNKNOWN_NETWORK');
+      const st = requestView(r).status;
+      if (st === 'PAID') fail(409, 'REQUEST_ALREADY_PAID');
+      if (st === 'CANCELLED') fail(410, 'REQUEST_CANCELLED');
+      if (st === 'EXPIRED') fail(410, 'REQUEST_EXPIRED');
+      if (msisdn === r.payoutMsisdn) fail(400, 'SELF_PAYMENT');
+      if (!r.attempt || r.attempt.msisdn !== msisdn) {
+        if (st === 'PENDING') fail(409, 'REQUEST_PAYMENT_IN_PROGRESS');
+        r.attempt = { id: uuid(), msisdn, from, payerName: (input.payerName ?? '').trim() || null, createdAt: new Date().toISOString() };
+        saveRequests(all);
+      }
+      return { attempt: attemptOf(r), token: 'mock-token-0000000000' };
+    },
+    async getPayAttempt(code, id) {
+      await wait(150, 300);
+      const r = loadRequests().find((x) => x.code === code);
+      if (!r?.attempt || r.attempt.id !== id) fail(404, 'ATTEMPT_NOT_FOUND');
+      return attemptOf(r);
+    },
+
+    async checkRecipient(msisdn) {
+      await wait(200, 400);
+      const s = requireAuth();
+      const m = normalizeMsisdn(msisdn);
+      if (!m) fail(400, 'VALIDATION_ERROR');
+      const self = s.phone === m || s.wallets.some((w) => w.msisdn === m);
+      const done = transfers.filter((t) => t.recipientMsisdn === m && t.status === 'COMPLETED');
+      const tried = transfers.some((t) => t.recipientMsisdn === m);
+      const d = DIRECTORY.find((x) => Object.values(x.wallets)[0] === m);
+      const flagged = MOCK_FLAGGED[m];
+      const mine = loadReports()[m] ?? null;
+      return {
+        msisdn: m,
+        network: detectNetwork(m),
+        self,
+        known: self || done.length > 0,
+        sentCount: done.length,
+        lastSentAt: done[0]?.createdAt ?? null,
+        user: d && !self ? { ...publicOf(d), memberSince: '2026-03-02T10:00:00.000Z' } : null,
+        reports: flagged ? flagged.reports + (mine ? 1 : 0) : 0,
+        reportReasons: flagged?.reasons ?? [],
+        myReport: mine,
+        canReport: !self && tried,
+      } satisfies RecipientCheck;
+    },
+    async reportNumber(msisdn, reason) {
+      const c = await this.checkRecipient(msisdn);
+      if (c.self) fail(400, 'SELF_REPORT');
+      if (!c.canReport) fail(400, 'REPORT_NOT_ALLOWED');
+      localStorage.setItem(REPORTS_KEY, JSON.stringify({ ...loadReports(), [c.msisdn]: reason }));
+      return this.checkRecipient(msisdn);
+    },
+    async withdrawReport(msisdn) {
+      const all = loadReports();
+      delete all[normalizeMsisdn(msisdn) ?? ''];
+      localStorage.setItem(REPORTS_KEY, JSON.stringify(all));
+      return this.checkRecipient(msisdn);
     },
 
     async quote(input) {

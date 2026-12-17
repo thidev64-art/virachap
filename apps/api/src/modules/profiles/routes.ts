@@ -28,6 +28,12 @@ const displayNameSchema = z
   .max(40, '40 caractères maximum')
   .refine((v) => !/[<>]/.test(v), 'Caractères non autorisés');
 
+// Le nom d'un utilisateur s'affiche avant chaque envoi vers son numéro : personne ne doit pouvoir
+// se faire passer pour un opérateur, un service client ou pour ViraChap.
+const OFFICIAL = /\b(moov|flooz|t ?money|mixx|yas|togocom|togocel|virachap|bpay|moneyfusion|moneroo|service ?clients?|customer|agents?|support|officiel|official|administrat\w*|securite|security|bceao|banque)\b/;
+export const impersonates = (name: string) =>
+  OFFICIAL.test(name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]+/g, ' '));
+
 const usernameQuery = z.object({ username: z.string().min(1).max(40) });
 
 /** Profil public (pseudo, nom, photo) et contacts favoris. */
@@ -44,6 +50,7 @@ export async function profileRoutes(app: FastifyInstance, { ctx }: { ctx: AppCon
       req.body,
     );
     const patch: Partial<typeof users.$inferInsert> = { updatedAt: new Date() };
+    if (body.displayName && impersonates(body.displayName)) throw badRequest('DISPLAY_NAME_RESERVED', 'Ce nom est réservé (opérateur, service client, agent…)');
     if (body.displayName !== undefined) patch.displayName = body.displayName;
     if (body.username !== undefined) {
       const u = normalizeUsername(body.username);
