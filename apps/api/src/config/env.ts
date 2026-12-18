@@ -74,7 +74,18 @@ const EnvSchema = z.object({
   /** Intervalle d'envoi des notifications en attente. -1 désactive (tests). */
   NOTIFY_INTERVAL_MS: z.coerce.number().int().default(2_000),
   RATE_LIMIT_ENABLED: bool(true),
+  /** Portefeuille interne (solde ViraChap). Désactivé par défaut : émettre de la monnaie électronique demande un agrément BCEAO. */
+  ENABLE_INTERNAL_BALANCE: bool(false),
   SMS_PROVIDER: z.enum(['console']).default('console'),
+  /** Tableau de bord /admin : numéros (format +228...) et identifiants d'utilisateurs administrateurs. */
+  ADMIN_PHONES: csv,
+  ADMIN_USER_IDS: csv,
+  /** Radar : alertes CRITICAL envoyées sur Telegram (bot + chat) et/ou un webhook JSON. Facultatif. */
+  ADMIN_TELEGRAM_BOT_TOKEN: optionalSecret,
+  ADMIN_TELEGRAM_CHAT_ID: optionalSecret,
+  ADMIN_ALERT_WEBHOOK_URL: optionalSecret,
+  /** Contrôle automatique de la partie double (ms ; 0 = désactivé). */
+  ALERT_SCAN_INTERVAL_MS: z.coerce.number().int().default(300_000),
 });
 
 export type RawEnv = z.infer<typeof EnvSchema>;

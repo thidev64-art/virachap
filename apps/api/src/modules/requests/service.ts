@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { and, count, desc, eq, gt, gte, inArray, notInArray, sql } from 'drizzle-orm';
-import { computeFee, FEE_SCHEDULE, LIMITS, QUOTE_TTL_MS } from '../../config/fees.js';
+import { computeFee, QUOTE_TTL_MS } from '../../config/fees.js';
 import { detectNetwork, type Network } from '../../config/networks.js';
 import type { AppContext } from '../../context.js';
 import type { Tx } from '../../db/index.js';
@@ -9,6 +9,8 @@ import { hmacSha256, safeEqual } from '../../lib/crypto.js';
 import { AppError, badRequest, conflict, notFound, tooMany } from '../../lib/errors.js';
 import { maskMsisdn, publicProfile } from '../profiles/service.js';
 import { checkAmountLimits } from '../transfers/service.js';
+import { scheduleOf } from '../control/settings.js';
+import { assertOpen } from '../control/switches.js';
 import type { TransferRow } from '../transfers/state.js';
 
 export type RequestRow = typeof paymentRequests.$inferSelect;
@@ -75,7 +77,7 @@ async function activeAttempts(db: AppContext['db'] | Tx, requestIds: string[]): 
 // ---------- côté demandeur ----------
 
 export async function createRequest(ctx: AppContext, userId: string, input: { amount: number; note?: string | null; walletId: string }) {
-  checkAmountLimits(input.amount);
+  checkAmountLimits(input.amount, (await ctx.settings.get()).limits);
   const note = cleanNote(input.note);
   const [w] = await ctx.db.select().from(wallets).where(and(eq(wallets.id, input.walletId), eq(wallets.userId, userId)));
   if (!w) throw notFound('WALLET_NOT_FOUND', 'Numéro de réception introuvable');
@@ -171,7 +173,7 @@ export async function findByCode(ctx: AppContext, code: string) {
 export async function publicView(ctx: AppContext, r: RequestRow) {
   const [u] = await ctx.db.select().from(users).where(eq(users.id, r.userId));
   const active = (await activeAttempts(ctx.db, [r.id])).get(r.id);
-  const fee = computeFee(r.amount, FEE_SCHEDULE);
+  const fee = computeFee(r.amount, scheduleOf((await ctx.settings.get()).fees.bridge));
   const profile = u ? publicProfile(u) : null;
   return {
     code: r.code,
@@ -236,6 +238,8 @@ export async function payRequest(ctx: AppContext, code: string, input: { msisdn:
     if (!own) userId = null;
   }
   const payerName = userId ? null : cleanPayerName(input.payerName);
+  // Réglages lus avant la transaction (voir createTransfer).
+  const settings = await ctx.settings.get();
   try {
     return await ctx.db.transaction(async (tx) => {
       const [r] = await tx.select().from(paymentRequests).where(eq(paymentRequests.code, code)).for('update');
@@ -251,19 +255,20 @@ export async function payRequest(ctx: AppContext, code: string, input: { msisdn:
       }
       if (r.expiresAt.getTime() <= Date.now()) throw new AppError(410, 'REQUEST_EXPIRED', 'Ce lien de paiement a expiré');
       if (input.msisdn === r.payoutMsisdn || userId === r.userId || input.userId === r.userId) throw badRequest('SELF_PAYMENT', 'Vous ne pouvez pas payer votre propre demande');
-      checkAmountLimits(r.amount);
+      assertOpen(settings, 'bridge', [from, r.payoutNetwork]);
+      checkAmountLimits(r.amount, settings.limits);
 
       const hourAgo = new Date(Date.now() - 3600_000);
       const [attempts] = await tx.select({ n: count() }).from(transfers).where(and(eq(transfers.sourceMsisdn, input.msisdn), gte(transfers.createdAt, hourAgo)));
       if ((attempts?.n ?? 0) >= MAX_ATTEMPTS_PER_HOUR) throw tooMany('TOO_MANY_ATTEMPTS', 'Trop de tentatives avec ce numéro. Réessayez dans une heure.');
 
-      const fee = computeFee(r.amount, FEE_SCHEDULE);
+      const fee = computeFee(r.amount, scheduleOf(settings.fees.bridge));
       const total = r.amount + fee;
       const [used] = await tx
         .select({ s: sql<string>`coalesce(sum(${transfers.total}), 0)` })
         .from(transfers)
         .where(and(eq(transfers.sourceMsisdn, input.msisdn), gte(transfers.createdAt, startOfUtcDay()), notInArray(transfers.status, ['FAILED', 'REFUNDED'])));
-      if (Number(used?.s ?? 0) + total > LIMITS.maxPerDay) throw new AppError(422, 'DAILY_LIMIT_EXCEEDED', 'Plafond journalier atteint pour ce numéro');
+      if (Number(used?.s ?? 0) + total > settings.limits.maxPerDay) throw new AppError(422, 'DAILY_LIMIT_EXCEEDED', 'Plafond journalier atteint pour ce numéro');
 
       const now = new Date();
       const [q] = await tx

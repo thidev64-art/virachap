@@ -6,6 +6,7 @@ import { haptic } from '../../lib/haptics';
 import { maskPhone } from '../../lib/format';
 import { useElementSize } from '../../lib/hooks';
 import { NETWORK_META } from '../../lib/network';
+import { BrandMark } from './BrandMark';
 import { NetworkLogo } from './NetworkLogo';
 import wp from './WalletPocket.module.css';
 import s from './GlassWallet.module.css';
@@ -67,8 +68,10 @@ export interface GlassWalletProps {
   onPrimary?: (active?: Wallet) => void;
   onSecondary?: () => void;
   secondaryLabel?: string;
-  /** Appelé quand l'utilisateur choisit une autre carte. */
-  onActiveChange?: (w: Wallet) => void;
+  /** Appelé quand l'utilisateur choisit une autre carte (null = carte ViraChap). */
+  onActiveChange?: (w: Wallet | null) => void;
+  /** Carte « Solde ViraChap » rangée avec les cartes opérateur (active par défaut). */
+  balanceCard?: { amount: ReactNode; loading?: boolean };
   tone?: WalletTone;
   className?: string;
 }
@@ -144,6 +147,7 @@ export function GlassWallet({
   onSecondary,
   secondaryLabel = 'Recevoir',
   onActiveChange,
+  balanceCard,
   tone = 'espresso',
   className,
 }: GlassWalletProps) {
@@ -155,8 +159,10 @@ export function GlassWallet({
   const id = (k: string) => `gw-${k}-${uid}`;
   const c = LEATHER[tone];
 
-  const cards = useMemo(() => pickCards(wallets), [wallets]);
+  const hasVc = !!balanceCard;
+  const cards = useMemo<Card[]>(() => [...(hasVc ? [VC_CARD] : []), ...pickCards(wallets, hasVc ? MAX_CARDS - 1 : MAX_CARDS)], [wallets, hasVc]);
   const active = cards.find((w) => w.id === activeId) ?? cards[0];
+  const activeWallet = active && active !== VC_CARD ? (active as Wallet) : undefined;
   /* Ordre de profondeur : les autres derrière (dans leur ordre), l'active devant. */
   const slots = useMemo(() => {
     const others = cards.filter((w) => w !== active);
@@ -260,11 +266,13 @@ export function GlassWallet({
             const slot = slots.indexOf(w);
             const f = (FAN[n] ?? FAN[3])[slot];
             const isActive = w === active;
+            const isVc = w === VC_CARD;
+            const wl = w as Wallet;
             return (
               <button
                 key={w.id}
                 type="button"
-                className={cx(wp.card, s.card, w.network === 'TMONEY' ? wp.yas : wp.moov, isActive && s.active)}
+                className={cx(wp.card, s.card, isVc ? s.vc : wl.network === 'TMONEY' ? wp.yas : wp.moov, isActive && s.active)}
                 style={
                   {
                     '--s': slot,
@@ -285,26 +293,43 @@ export function GlassWallet({
                   if (!open) return setOpen(true);
                   if (isActive) return setOpen(false);
                   setActiveId(w.id);
-                  onActiveChange?.(w);
+                  onActiveChange?.(isVc ? null : wl);
                 }}
-                aria-label={`${NETWORK_META[w.network].label} ${w.label}, ${maskPhone(w.msisdn)}${isActive ? ', carte active' : ''}`}
+                aria-label={isVc ? `Solde ViraChap${isActive ? ', carte active' : ''}` : `${NETWORK_META[wl.network].label} ${wl.label}, ${maskPhone(wl.msisdn)}${isActive ? ', carte active' : ''}`}
               >
+                {isVc ? (
+                  <span className={wp.cardFace}>
+                    <span className={wp.cardTop}>
+                      <span className={wp.cardBrand}>
+                        <BrandMark size={30} />
+                        <span>
+                          <b>ViraChap</b>
+                          <small>Solde instantané</small>
+                        </span>
+                      </span>
+                      <span className={s.vcBadge}>VC</span>
+                    </span>
+                    <span className={cx(wp.cardNumber, s.vcAmount)}>{balanceCard?.loading ? '…' : balanceCard?.amount} <small>FCFA</small></span>
+                    <span className={wp.cardLabel}>Mon solde</span>
+                  </span>
+                ) : (
                 <span className={wp.cardFace}>
                   <span className={wp.cardTop}>
                     <span className={wp.cardBrand}>
-                      <NetworkLogo network={w.network} size={30} className={wp.cardLogo} />
+                      <NetworkLogo network={wl.network} size={30} className={wp.cardLogo} />
                       <span>
-                        <b>{NETWORK_META[w.network].label}</b>
-                        <small>{NETWORK_META[w.network].brand}</small>
+                        <b>{NETWORK_META[wl.network].label}</b>
+                        <small>{NETWORK_META[wl.network].brand}</small>
                       </span>
                     </span>
                     <span className={wp.chip} aria-hidden>
                       <i />
                     </span>
                   </span>
-                  <span className={wp.cardNumber}>{maskPhone(w.msisdn)}</span>
-                  <span className={wp.cardLabel}>{w.label}</span>
+                  <span className={wp.cardNumber}>{maskPhone(wl.msisdn)}</span>
+                  <span className={wp.cardLabel}>{wl.label}</span>
                 </span>
+                )}
                 <span className={wp.gloss} aria-hidden />
                 <span className={s.glint} aria-hidden />
               </button>
@@ -399,7 +424,7 @@ export function GlassWallet({
                 onClick={(e) => {
                   e.stopPropagation();
                   haptic('tap');
-                  onPrimary(active);
+                  onPrimary(activeWallet);
                 }}
               >
                 <Plus aria-hidden />
@@ -443,11 +468,15 @@ export function GlassWallet({
   );
 }
 
-/** T-Money puis Flooz d'abord, puis les autres moyens, au plus MAX_CARDS. */
-function pickCards(wallets: Wallet[]): Wallet[] {
+type Card = Wallet | typeof VC_CARD;
+/** Carte du solde ViraChap (identifiant réservé, jamais celui d'un numéro). */
+const VC_CARD = { id: '__virachap__' } as const;
+
+/** T-Money puis Flooz d'abord, puis les autres moyens, au plus `max`. */
+function pickCards(wallets: Wallet[], max: number): Wallet[] {
   const t = wallets.find((w) => w.network === 'TMONEY');
   const f = wallets.find((w) => w.network === 'FLOOZ');
   const picked = [t, f].filter((w): w is Wallet => !!w);
-  for (const w of wallets) if (picked.length < MAX_CARDS && !picked.includes(w)) picked.push(w);
-  return picked;
+  for (const w of wallets) if (picked.length < max && !picked.includes(w)) picked.push(w);
+  return picked.slice(0, max);
 }

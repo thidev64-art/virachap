@@ -4,8 +4,8 @@ import { merchants, type NotificationEvent, notificationOutbox, transfers } from
 
 type TransferRow = typeof transfers.$inferSelect;
 
-export async function enqueue(tx: Tx, userId: string, event: NotificationEvent, transferId: string | null) {
-  await tx.insert(notificationOutbox).values({ userId, event, transferId }).onConflictDoNothing();
+export async function enqueue(tx: Tx, userId: string, event: NotificationEvent, transferId: string | null, balanceTxId: string | null = null) {
+  await tx.insert(notificationOutbox).values({ userId, event, transferId, balanceTxId }).onConflictDoNothing();
 }
 
 /**

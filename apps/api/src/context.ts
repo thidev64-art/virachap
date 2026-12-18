@@ -7,6 +7,8 @@ import type { TransferProcessor } from './modules/transfers/processor.js';
 import type { TokenService } from './modules/auth/tokens.js';
 import type { Notifier } from './modules/notifications/notifier.js';
 import type { PushSender } from './modules/notifications/sender.js';
+import type { SettingsStore } from './modules/control/settings.js';
+import type { AlertCenter } from './modules/control/alerts.js';
 
 export interface AppContext {
   env: Env;
@@ -20,4 +22,8 @@ export interface AppContext {
   notifier: Notifier;
   push: PushSender;
   vapidPublicKey: string;
+  /** Interrupteurs, tarifs et plafonds modifiables depuis /admin (cache court). */
+  settings: SettingsStore;
+  /** Radar : alertes admin. */
+  alerts: AlertCenter;
 }

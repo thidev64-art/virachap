@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ArrowUpRight, AtSign, Bell, Cardholder, History, LinkIcon, Plus, QrCode, ScanLine, X } from '../../design-system/icons';
-import { api, isTerminal, type Contact, type Favorite, type Transfer } from '../../api';
+import { ArrowUpRight, AtSign, Bell, Cardholder, History, LinkIcon, Plus, QrCode, ScanLine, Wallet as WalletIcon, X } from '../../design-system/icons';
+import { api, isTerminal, type Contact, type Favorite, type Transfer, type WalletTx } from '../../api';
 import { Page } from '../../app/Page';
 import { Avatar, EmptyState, GlassWallet, Sheet, Skeleton, SkeletonRow, TransactionRow } from '../../design-system';
 import { formatNumber, formatPhone } from '../../lib/format';
@@ -13,6 +13,9 @@ import { usePersistentState } from '../../state/prefs';
 import { useSendFlow } from '../../state/sendFlow';
 import { AddFavoriteSheet, FavoriteAvatar, useSendToFavorite } from '../favorites/Favorites';
 import { TransferDetail } from '../history/TransferDetail';
+import { useWallet } from '../wallet/useWallet';
+import { WalletTxDetail, WalletTxRow } from '../wallet/WalletTxRow';
+import { isBridge, mergeActivity, type Activity } from '../../lib/activity';
 import { draftForPhone, draftForUser } from '../send/recipient';
 import s from './Home.module.css';
 
@@ -23,13 +26,13 @@ function greeting(): string {
 
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
-/** Regroupe les transferts par jour : Aujourd'hui, Hier, Plus tôt. */
-function groupByDay(items: Transfer[]): { label: string; items: Transfer[] }[] {
+/** Regroupe l'activité par jour : Aujourd'hui, Hier, Plus tôt. */
+function groupByDay(items: Activity[]): { label: string; items: Activity[] }[] {
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const today = day(new Date());
-  const groups = new Map<string, Transfer[]>();
+  const groups = new Map<string, Activity[]>();
   for (const t of items) {
-    const diff = Math.round((today - day(new Date(t.createdAt))) / 86_400_000);
+    const diff = Math.round((today - day(new Date(t.at))) / 86_400_000);
     const label = diff <= 0 ? "Aujourd'hui" : diff === 1 ? 'Hier' : 'Plus tôt';
     groups.set(label, [...(groups.get(label) ?? []), t]);
   }
@@ -42,6 +45,12 @@ export function Home() {
   const { update, reset } = useSendFlow();
   const [hidden, setHidden] = usePersistentState('vc.hideAmounts', false);
   const [detail, setDetail] = useState<Transfer | null>(null);
+  const [walletDetail, setWalletDetail] = useState<WalletTx | null>(null);
+  const wallet = useWallet();
+  const vcOn = wallet.enabled === true;
+  /** Carte au premier plan dans le portefeuille en cuir : ViraChap (par défaut) ou un numéro. */
+  const [vcActive, setVcActive] = useState(true);
+  const showVc = vcOn && vcActive;
   const transfers = useAsync(() => api.listTransfers(null, 50), []);
   const contacts = useAsync(() => api.recentContacts(), []);
   const favorites = useAsync(() => api.listFavorites(), []);
@@ -56,13 +65,14 @@ export function Home() {
     return items
       .filter((t) => {
         const d = new Date(t.createdAt);
-        return directionOf(t, mine) === 'OUT' && t.status === 'COMPLETED' && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+        return isBridge(t) && directionOf(t, mine) === 'OUT' && t.status === 'COMPLETED' && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
       })
       .reduce((sum, t) => sum + t.amount, 0);
   }, [items, mine]);
+  const activity = useMemo(() => mergeActivity(items, vcOn ? (wallet.data?.transactions ?? []) : null), [items, vcOn, wallet.data]);
 
   const pending = items.filter((t) => !isTerminal(t.status) || t.needsReview).length;
-  const recent = groupByDay(items.slice(0, 6));
+  const recent = groupByDay(activity.slice(0, 6));
   const mask = (n: number) => (hidden ? '••••' : formatNumber(n));
   const firstName = me?.displayName?.trim().split(/\s+/)[0];
   const helloName = firstName || (me?.username ? `@${me.username}` : me ? formatPhone(me.phone, { withCountry: false }) : '…');
@@ -110,12 +120,15 @@ export function Home() {
       <GlassWallet
         wallets={me?.wallets ?? []}
         loading={!me}
-        label={`Envoyé en ${MONTHS[new Date().getMonth()]}`}
-        amount={transfers.loading ? '…' : mask(monthTotal)}
+        balanceCard={vcOn ? { amount: mask(wallet.data?.balance ?? 0), loading: wallet.loading && !wallet.data } : undefined}
+        onActiveChange={(w) => setVcActive(!w)}
+        label={showVc ? 'Solde ViraChap' : `Envoyé en ${MONTHS[new Date().getMonth()]}`}
+        amount={showVc ? (wallet.loading && !wallet.data ? '…' : mask(wallet.data?.balance ?? 0)) : transfers.loading ? '…' : mask(monthTotal)}
         hidden={hidden}
         onToggleHidden={() => setHidden(!hidden)}
-        primaryLabel="Envoyer"
+        primaryLabel={showVc ? 'Portefeuille' : 'Envoyer'}
         onPrimary={(w) => {
+          if (showVc) return navigate('/portefeuille');
           reset();
           if (w) update({ from: w.network, sourceMsisdn: w.msisdn });
           navigate('/envoyer');
@@ -128,7 +141,7 @@ export function Home() {
       <nav className={s.tiles} aria-label="Raccourcis">
         <Tile to="/demander/nouvelle" icon={<LinkIcon />} label="Demander" />
         <Tile to="/recevoir" icon={<QrCode />} label="Recevoir" />
-        <Tile to="/profil" icon={<Cardholder />} label="Mes numéros" />
+        {vcOn ? <Tile to="/portefeuille" icon={<WalletIcon />} label="Portefeuille" /> : <Tile to="/profil" icon={<Cardholder />} label="Mes numéros" />}
         <Tile to="/historique" icon={<History />} label="Historique" />
       </nav>
 
@@ -204,7 +217,7 @@ export function Home() {
           <h2 id="activity-title" className={s.cardTitle}>
             Activité récente
           </h2>
-          {items.length > 0 && (
+          {activity.length > 0 && (
             <Link to="/historique" className={s.more}>
               Tout voir
             </Link>
@@ -216,7 +229,7 @@ export function Home() {
               <SkeletonRow key={i} />
             ))}
           </div>
-        ) : items.length === 0 ? (
+        ) : activity.length === 0 ? (
           <EmptyState icon={<ArrowUpRight />} title="Aucun transfert" description="Votre premier envoi T-Money ↔ Flooz apparaîtra ici." />
         ) : (
           recent.map((g) => (
@@ -225,9 +238,13 @@ export function Home() {
                 <span>{g.label}</span>
               </p>
               <div className={s.inner}>
-                {g.items.map((t) => (
-                  <TransactionRow key={t.id} transfer={t} mine={mine} onClick={() => setDetail(t)} />
-                ))}
+                {g.items.map((a) =>
+                  a.kind === 'wallet' ? (
+                    <WalletTxRow key={a.id} tx={a.w} onClick={() => setWalletDetail(a.w)} />
+                  ) : (
+                    <TransactionRow key={a.id} transfer={a.t} mine={mine} onClick={() => setDetail(a.t)} />
+                  ),
+                )}
               </div>
             </div>
           ))
@@ -237,6 +254,9 @@ export function Home() {
       <AddFavoriteSheet open={addingFav} onClose={() => setAddingFav(false)} onAdded={() => favorites.reload()} />
       <Sheet open={!!detail} onClose={() => setDetail(null)} title="Détail">
         {detail && <TransferDetail transfer={detail} />}
+      </Sheet>
+      <Sheet open={!!walletDetail} onClose={() => setWalletDetail(null)} title="Détail">
+        {walletDetail && <WalletTxDetail tx={walletDetail} />}
       </Sheet>
     </Page>
   );

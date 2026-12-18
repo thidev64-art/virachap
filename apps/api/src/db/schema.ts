@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -11,6 +12,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -30,6 +32,8 @@ export const users = pgTable('users', {
   /** Photo de profil (data URL JPEG/PNG/WebP, redimensionnée côté client, ≤ ~150 Ko). */
   avatar: text('avatar'),
   avatarUpdatedAt: ts('avatar_updated_at'),
+  /** ADMIN : accès au tableau de bord /admin (aussi accordé par ADMIN_PHONES / ADMIN_USER_IDS). */
+  role: text('role', { enum: ['USER', 'ADMIN'] }).notNull().default('USER'),
   createdAt: createdAt(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
 });
@@ -112,7 +116,8 @@ export const merchantQrNonces = pgTable('merchant_qr_nonces', {
   usedAt: ts('used_at').notNull().defaultNow(),
 });
 
-export const TRANSFER_TYPES = ['P2P', 'MERCHANT', 'REQUEST'] as const;
+/** RECHARGE : encaissement crédité sur le solde ViraChap. WITHDRAWAL : solde ViraChap versé sur T-Money / Flooz. */
+export const TRANSFER_TYPES = ['P2P', 'MERCHANT', 'REQUEST', 'RECHARGE', 'WITHDRAWAL'] as const;
 
 export const quotes = pgTable('quotes', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -131,6 +136,9 @@ export const quotes = pgTable('quotes', {
   recipientUserId: uuid('recipient_user_id').references(() => users.id),
   /** Destinataire choisi par pseudo : son numéro n'est jamais renvoyé à l'expéditeur. */
   recipientByUsername: boolean('recipient_by_username').notNull().default(false),
+  /** Code promo appliqué au devis (réduction sur les frais ViraChap). */
+  promoCodeId: uuid('promo_code_id').references((): AnyPgColumn => promoCodes.id),
+  promoDiscount: money('promo_discount').notNull().default(0),
   expiresAt: ts('expires_at').notNull(),
   usedAt: ts('used_at'),
   createdAt: createdAt(),
@@ -177,6 +185,8 @@ export const transfers = pgTable(
     failureReason: text('failure_reason'),
     /** Set when automation cannot safely continue (ambiguous payout, refund impossible...). */
     needsReview: boolean('needs_review').notNull().default(false),
+    promoCodeId: uuid('promo_code_id').references((): AnyPgColumn => promoCodes.id),
+    promoDiscount: money('promo_discount').notNull().default(0),
     version: integer('version').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
@@ -230,6 +240,9 @@ export const providerOperations = pgTable(
     providerStatus: text('provider_status'),
     error: text('error'),
     lastCheckedAt: ts('last_checked_at'),
+    /** Frais pris par l'agrégateur sur cette opération réussie (FCFA). Réel quand il le donne, sinon estimé. */
+    providerFee: money('provider_fee'),
+    providerFeeEstimated: boolean('provider_fee_estimated'),
     createdAt: createdAt(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
@@ -240,7 +253,18 @@ export const providerOperations = pgTable(
   ],
 );
 
-export const LEDGER_KINDS = ['COLLECTION', 'PAYOUT', 'FEE', 'REFUND'] as const;
+export const LEDGER_KINDS = [
+  'COLLECTION',
+  'PAYOUT',
+  'FEE',
+  'REFUND',
+  // Portefeuille interne
+  'WALLET_CREDIT',
+  'WALLET_DEBIT',
+  'WALLET_REFUND',
+  'INTERNAL_TRANSFER',
+  'INTERNAL_FEE',
+] as const;
 
 /**
  * Double-entry ledger. Every journal (transfer, kind) has exactly one DEBIT and one CREDIT
@@ -250,7 +274,9 @@ export const ledgerEntries = pgTable(
   'ledger_entries',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    transferId: uuid('transfer_id').notNull().references(() => transfers.id),
+    /** Journal d'un transfert, ou d'une opération du portefeuille sans agrégateur (envoi interne) : l'un ou l'autre. */
+    transferId: uuid('transfer_id').references(() => transfers.id),
+    balanceTxId: uuid('balance_tx_id').references((): AnyPgColumn => balanceTransactions.id),
     kind: text('kind', { enum: LEDGER_KINDS }).notNull(),
     account: text('account').notNull(),
     direction: text('direction', { enum: ['DEBIT', 'CREDIT'] }).notNull(),
@@ -258,7 +284,12 @@ export const ledgerEntries = pgTable(
     operationId: uuid('operation_id'),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('ledger_once_uq').on(t.transferId, t.kind, t.direction), index('ledger_account_idx').on(t.account)],
+  (t) => [
+    uniqueIndex('ledger_once_uq').on(t.transferId, t.kind, t.direction),
+    uniqueIndex('ledger_balance_tx_once_uq').on(t.balanceTxId, t.kind, t.direction),
+    index('ledger_account_idx').on(t.account),
+    check('ledger_one_owner_ck', sql`(${t.transferId} is null) <> (${t.balanceTxId} is null)`),
+  ],
 );
 
 export const idempotencyKeys = pgTable(
@@ -308,6 +339,8 @@ export const NOTIFICATION_EVENTS = [
   'MONEY_RECEIVED',
   'MERCHANT_PAYMENT_RECEIVED',
   'REQUEST_PAID',
+  /** Argent reçu sur le solde ViraChap (envoi interne). */
+  'BALANCE_RECEIVED',
   'TEST',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
@@ -323,6 +356,7 @@ export const notificationOutbox = pgTable(
     userId: uuid('user_id').notNull().references(() => users.id),
     event: text('event', { enum: NOTIFICATION_EVENTS }).notNull(),
     transferId: uuid('transfer_id').references(() => transfers.id),
+    balanceTxId: uuid('balance_tx_id').references((): AnyPgColumn => balanceTransactions.id),
     attempts: integer('attempts').notNull().default(0),
     lockedUntil: ts('locked_until'),
     sentAt: ts('sent_at'),
@@ -332,6 +366,7 @@ export const notificationOutbox = pgTable(
   (t) => [
     index('notif_outbox_pending_idx').on(t.createdAt).where(sql`${t.sentAt} is null`),
     uniqueIndex('notif_outbox_once_uq').on(t.userId, t.event, t.transferId),
+    uniqueIndex('notif_outbox_balance_once_uq').on(t.userId, t.event, t.balanceTxId),
   ],
 );
 
@@ -378,4 +413,217 @@ export const numberReports = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('number_reports_once_uq').on(t.msisdn, t.reporterId), index('number_reports_msisdn_idx').on(t.msisdn, t.createdAt)],
+);
+
+/**
+ * Portefeuille interne : un solde en FCFA par utilisateur. Le solde est une valeur en cache du grand livre
+ * (compte `liability:balance:<userId>`) : il n'est jamais modifié sans l'écriture comptable correspondante,
+ * dans la même transaction, la ligne verrouillée (SELECT ... FOR UPDATE).
+ */
+export const balances = pgTable(
+  'balances',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id').notNull().unique().references(() => users.id),
+    balance: money('balance').notNull().default(0),
+    currency: text('currency', { enum: ['XOF'] }).notNull().default('XOF'),
+    status: text('status', { enum: ['ACTIVE', 'FROZEN'] }).notNull().default('ACTIVE'),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('balances_non_negative_ck', sql`${t.balance} >= 0`)],
+);
+
+export const BALANCE_TX_TYPES = ['RECHARGE', 'INTERNAL_TRANSFER', 'WITHDRAWAL'] as const;
+export const BALANCE_TX_STATUSES = ['PENDING', 'COMPLETED', 'FAILED'] as const;
+
+/**
+ * Opérations du portefeuille, telles que l'utilisateur les voit. Une recharge et un retrait passent par un
+ * agrégateur : ils sont liés à un transfert (transferId), dont ils suivent le statut. Un envoi interne n'a
+ * pas de transfert : il est exécuté en une seule transaction.
+ */
+export const balanceTransactions = pgTable(
+  'balance_transactions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** Référence lisible, donnée au client (VC-...). */
+    reference: text('reference').notNull().unique(),
+    type: text('type', { enum: BALANCE_TX_TYPES }).notNull(),
+    status: text('status', { enum: BALANCE_TX_STATUSES }).notNull(),
+    /** Celui qui a lancé l'opération (porte la clé d'idempotence). */
+    initiatorUserId: uuid('initiator_user_id').notNull().references(() => users.id),
+    senderBalanceId: uuid('sender_balance_id').references(() => balances.id),
+    receiverBalanceId: uuid('receiver_balance_id').references(() => balances.id),
+    amount: money('amount').notNull(),
+    fee: money('fee').notNull(),
+    totalAmount: money('total_amount').notNull(),
+    transferId: uuid('transfer_id').unique().references(() => transfers.id),
+    externalProviderRef: text('external_provider_ref'),
+    promoCodeId: uuid('promo_code_id').references((): AnyPgColumn => promoCodes.id),
+    promoDiscount: money('promo_discount').notNull().default(0),
+    idempotencyKey: text('idempotency_key').notNull(),
+    requestHash: text('request_hash').notNull(),
+    metadata: jsonb('metadata'),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('balance_tx_idempotency_uq').on(t.initiatorUserId, t.idempotencyKey),
+    index('balance_tx_sender_idx').on(t.senderBalanceId, t.createdAt),
+    index('balance_tx_receiver_idx').on(t.receiverBalanceId, t.createdAt),
+    check('balance_tx_amounts_ck', sql`${t.amount} > 0 and ${t.fee} >= 0 and ${t.totalAmount} = ${t.amount} + ${t.fee}`),
+  ],
+);
+
+/** Retraits du fondateur : la part de ViraChap sortie du compte MoneyFusion partagé. */
+export const founderWithdrawals = pgTable(
+  'founder_withdrawals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    amount: money('amount').notNull(),
+    withdrawalDate: ts('withdrawal_date').notNull(),
+    method: text('method').notNull(),
+    reference: text('reference'),
+    note: text('note'),
+    /** Retrait au-delà du bénéfice disponible, accepté explicitement. */
+    forced: boolean('forced').notNull().default(false),
+    createdBy: uuid('created_by').notNull().references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [check('founder_withdrawals_amount_ck', sql`${t.amount} > 0`), index('founder_withdrawals_date_idx').on(t.withdrawalDate)],
+);
+
+export const EXPENSE_CATEGORIES = ['INFRASTRUCTURE', 'DATABASE', 'DOMAIN', 'THIRD_PARTY_API', 'MARKETING', 'OTHER'] as const;
+export const BILLING_CYCLES = ['MONTHLY', 'YEARLY', 'ONE_TIME'] as const;
+
+/** Coûts d'exploitation (abonnements, hébergement, publicité...) : le compte de résultat. */
+export const operatingExpenses = pgTable(
+  'operating_expenses',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    category: text('category', { enum: EXPENSE_CATEGORIES }).notNull(),
+    billingCycle: text('billing_cycle', { enum: BILLING_CYCLES }).notNull(),
+    amountFcfa: money('amount_fcfa').notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    /** Prochain renouvellement ; pour une dépense ponctuelle, la date de la dépense. */
+    nextBillingDate: ts('next_billing_date'),
+    notes: text('notes'),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [check('operating_expenses_amount_ck', sql`${t.amountFcfa} >= 0`)],
+);
+
+/** Journal des actions sensibles des administrateurs (jamais modifié ni effacé par l'application). */
+export const adminAuditLogs = pgTable(
+  'admin_audit_logs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    adminUserId: uuid('admin_user_id').notNull().references(() => users.id),
+    action: text('action').notNull(),
+    details: jsonb('details'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('admin_audit_created_idx').on(t.createdAt)],
+);
+
+// ---------- Centre de contrôle (interrupteurs, tarifs, alertes, annonces, codes promo) ----------
+
+/** Réglages modifiables depuis /admin (interrupteurs, tarifs, plafonds) : une ligne JSON par clé. */
+export const platformSettings = pgTable('platform_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id),
+  updatedAt: ts('updated_at').notNull().defaultNow(),
+});
+
+export const ALERT_SEVERITIES = ['INFO', 'WARNING', 'CRITICAL'] as const;
+
+/** Radar de fraude et d'incidents. Une alerte non résolue de même dedupe_key n'est jamais créée deux fois. */
+export const adminAlerts = pgTable(
+  'admin_alerts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    severity: text('severity', { enum: ALERT_SEVERITIES }).notNull(),
+    type: text('type').notNull(),
+    title: text('title').notNull(),
+    message: text('message').notNull(),
+    metadata: jsonb('metadata'),
+    dedupeKey: text('dedupe_key'),
+    isResolved: boolean('is_resolved').notNull().default(false),
+    resolvedBy: uuid('resolved_by').references(() => users.id),
+    resolvedAt: ts('resolved_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('admin_alerts_open_idx').on(t.isResolved, t.createdAt),
+    uniqueIndex('admin_alerts_dedupe_open_uq').on(t.dedupeKey).where(sql`${t.dedupeKey} is not null and ${t.isResolved} = false`),
+  ],
+);
+
+export const ANNOUNCEMENT_TYPES = ['INFO', 'WARNING', 'PROMO'] as const;
+
+/** Bandeau d'information affiché sur l'accueil de l'appli. */
+export const announcements = pgTable(
+  'announcements',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    title: text('title').notNull(),
+    message: text('message').notNull(),
+    type: text('type', { enum: ANNOUNCEMENT_TYPES }).notNull().default('INFO'),
+    isActive: boolean('is_active').notNull().default(true),
+    startsAt: ts('starts_at'),
+    endsAt: ts('ends_at'),
+    createdBy: uuid('created_by').notNull().references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [index('announcements_active_idx').on(t.isActive, t.startsAt)],
+);
+
+export const PROMO_SCOPES = ['ALL', 'INTERNAL_TRANSFER'] as const;
+
+/** Codes promo : réduction en % des frais ViraChap. */
+export const promoCodes = pgTable(
+  'promo_codes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    code: text('code').notNull().unique(),
+    discountPercent: integer('discount_percent').notNull(),
+    /** ALL : toutes les opérations ; INTERNAL_TRANSFER : envois internes seulement (aucun coût agrégateur). */
+    appliesTo: text('applies_to', { enum: PROMO_SCOPES }).notNull().default('ALL'),
+    /** null : illimité. */
+    maxUses: integer('max_uses'),
+    usedCount: integer('used_count').notNull().default(0),
+    expiresAt: ts('expires_at'),
+    isActive: boolean('is_active').notNull().default(true),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('promo_codes_percent_ck', sql`${t.discountPercent} between 1 and 100`),
+    check('promo_codes_uses_ck', sql`${t.usedCount} >= 0 and (${t.maxUses} is null or ${t.usedCount} <= ${t.maxUses})`),
+  ],
+);
+
+/** Utilisations d'un code : une seule active par utilisateur ; RELEASED si l'opération échoue avant encaissement. */
+export const promoRedemptions = pgTable(
+  'promo_redemptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    promoCodeId: uuid('promo_code_id').notNull().references(() => promoCodes.id),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    transferId: uuid('transfer_id').references(() => transfers.id),
+    balanceTxId: uuid('balance_tx_id').references(() => balanceTransactions.id),
+    discount: money('discount').notNull(),
+    status: text('status', { enum: ['ACTIVE', 'RELEASED'] }).notNull().default('ACTIVE'),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('promo_redemptions_user_uq').on(t.promoCodeId, t.userId).where(sql`${t.status} = 'ACTIVE'`),
+    index('promo_redemptions_transfer_idx').on(t.transferId),
+  ],
 );

@@ -90,6 +90,29 @@ const MESSAGES: Record<string, string | ((d: Details) => string)> = {
   QR_ALREADY_USED: 'Ce QR code a déjà été utilisé.',
   AMOUNT_REQUIRED: 'Saisissez un montant.',
   AMOUNT_MISMATCH: 'Le montant ne correspond pas à celui du QR code.',
+  // Portefeuille ViraChap
+  FEATURE_DISABLED: 'Le portefeuille ViraChap n’est pas encore disponible.',
+  // Tableau de bord admin
+  ADMIN_ONLY: 'Accès réservé aux administrateurs.',
+  EXCEEDS_AVAILABLE: (d) => {
+    const a = num(d, 'available');
+    return a !== null ? `Ce retrait dépasse le bénéfice disponible (${formatAmount(a)}). Cochez « Forcer » et justifiez-le pour l’enregistrer quand même.` : 'Ce retrait dépasse le bénéfice disponible.';
+  },
+  NOTE_REQUIRED: 'Un retrait forcé doit être justifié par une note.',
+  WITHDRAWAL_NOT_FOUND: 'Ce retrait n’existe plus.',
+  EXPENSE_NOT_FOUND: 'Cette dépense n’existe plus.',
+  INVALID_DATE: 'Date invalide.',
+  EMPTY_UPDATE: 'Rien à modifier.',
+  INSUFFICIENT_BALANCE: (d) => {
+    const b = num(d, 'balance');
+    const r = num(d, 'required');
+    return b !== null && r !== null ? `Solde insuffisant : ${formatAmount(b)} disponibles, ${formatAmount(r)} nécessaires.` : 'Solde ViraChap insuffisant.';
+  },
+  RECIPIENT_NOT_FOUND: 'Aucun compte ViraChap avec ce numéro ou ce pseudo.',
+  SELF_TRANSFER: 'Vous ne pouvez pas vous envoyer de l’argent à vous-même.',
+  BALANCE_FROZEN: 'Votre solde ViraChap est bloqué. Contactez le support.',
+  RECIPIENT_UNAVAILABLE: 'Ce compte ViraChap ne peut pas recevoir d’argent pour le moment.',
+  TRANSACTION_NOT_FOUND: 'Opération introuvable.',
 };
 
 /** Message à afficher pour un code ; à défaut, le message du serveur. */

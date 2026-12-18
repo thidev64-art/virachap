@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { ArrowRight, TriangleAlert } from '../../design-system/icons';
+import { ArrowDownUp, ArrowRight, TriangleAlert, Zap } from '../../design-system/icons';
+import { cx } from '../../lib/cx';
+import { useInternalBalance } from '../../state/features';
+import w from '../wallet/wallet.module.css';
 import { api } from '../../api';
 import { Page } from '../../app/Page';
 import {
@@ -43,6 +46,7 @@ export function SendRecipient() {
   const from = draft.from;
   const to = otherNetwork(from);
   const { source, options } = useSource(from);
+  const vcOn = useInternalBalance();
 
   const recipientMsisdn = mode === 'phone' ? normalizeMsisdn(draft.recipient) : null;
   const trust = useRecipientCheck(recipientMsisdn);
@@ -71,6 +75,22 @@ export function SendRecipient() {
         </Button>
       }
     >
+      {vcOn && (
+        <div className={w.choice} role="group" aria-label="Type d’envoi">
+          <button type="button" className={w.choiceItem} onClick={() => navigate('/portefeuille/envoyer')}>
+            Vers un compte ViraChap
+            <span className={w.choiceBadge}>
+              <Zap aria-hidden /> Instantané • 1 %
+            </span>
+          </button>
+          <button type="button" className={cx(w.choiceItem, w.choiceOn)} aria-pressed>
+            <span>
+              <ArrowDownUp aria-hidden style={{ width: 14, height: 14, verticalAlign: -2 }} /> Transfert Direct
+            </span>
+            <small>T-Money ↔ Flooz (pont)</small>
+          </button>
+        </div>
+      )}
       <NetworkSwitcher
         from={from}
         onSwap={(f) => update({ from: f })}

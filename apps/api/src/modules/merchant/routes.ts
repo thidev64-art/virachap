@@ -75,10 +75,10 @@ export async function merchantRoutes(app: FastifyInstance, { ctx }: { ctx: AppCo
       requestHash: sha256Hex(canonicalJson({ qr: body.qr, amount, sourceMsisdn: body.sourceMsisdn })),
       sourceMsisdn: body.sourceMsisdn,
       pin: body.pin,
-      resolveQuote: async (tx) => {
+      resolveQuote: async (tx, settings) => {
         const used = await tx.insert(merchantQrNonces).values({ nonce: p.n, merchantId: m.id }).onConflictDoNothing().returning();
         if (used.length === 0) throw conflict('QR_ALREADY_USED', 'QR code déjà utilisé');
-        return createQuote(ctx, userId, { amount, from, to: m.network, recipientMsisdn: m.msisdn }, tx, { id: m.id });
+        return createQuote(ctx, userId, { amount, from, to: m.network, recipientMsisdn: m.msisdn }, tx, { id: m.id }, settings);
       },
     });
   });

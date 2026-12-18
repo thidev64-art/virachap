@@ -35,6 +35,8 @@ export interface StatusResult {
   providerRef?: string;
   providerStatus?: string;
   amount?: number;
+  /** Frais pris par l'agrégateur, quand il les donne (FCFA). */
+  fee?: number;
 }
 
 export interface WebhookInput {

@@ -149,7 +149,7 @@ export class MoneyFusionProvider implements PaymentProvider {
       const net = typeof data.Montant === 'number' ? data.Montant : undefined;
       const fees = typeof data.frais === 'number' ? data.frais : 0;
       const amount = net !== undefined ? Math.round((net + fees) * 100) / 100 : undefined;
-      return { status: mapPayin(s), providerRef: q.providerRef, ...(s ? { providerStatus: s } : {}), ...(amount !== undefined ? { amount } : {}) };
+      return { status: mapPayin(s), providerRef: q.providerRef, ...(s ? { providerStatus: s } : {}), ...(amount !== undefined ? { amount } : {}), ...(typeof data.frais === 'number' ? { fee: Math.ceil(fees) } : {}) };
     }
     const res = await requestJson(
       `${this.cfg.baseUrl}/api/v1/payout/check-status/${ref}`,

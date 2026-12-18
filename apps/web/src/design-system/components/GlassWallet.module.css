@@ -192,3 +192,28 @@
 .round svg { width: 20px; height: 20px; }
 .pill:focus-visible,
 .round:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* ——— Carte « Solde ViraChap » : verre fumé encre, liseré lime ——— */
+.vc {
+  color: #fff;
+  background:
+    radial-gradient(120% 110% at 110% -16%, transparent 0 50%, rgba(212, 255, 58, 0.85) 50.5% 53%, rgba(212, 255, 58, 0) 53.5%),
+    radial-gradient(120% 110% at 110% -16%, transparent 0 58%, rgba(255, 255, 255, 0.12) 58.5% 60%, transparent 60.5%),
+    radial-gradient(90% 80% at 0% 100%, rgba(212, 255, 58, 0.16), transparent 70%),
+    linear-gradient(140deg, #34363b 0%, #1d1e21 45%, #111214 100%);
+}
+.vc b { text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.4); }
+.vcBadge {
+  display: grid;
+  place-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #d4ff3a;
+  color: #0e0f0c;
+  font-size: 11px;
+  font-weight: var(--fw-heavy);
+  letter-spacing: 0.06em;
+}
+.vcAmount { display: flex; align-items: baseline; gap: 5px; letter-spacing: -0.01em; font-size: 20px; font-family: var(--font-rounded); }
+.vcAmount small { font-size: 11px; font-weight: var(--fw-bold); opacity: 0.7; letter-spacing: 0.04em; }

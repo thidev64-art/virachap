@@ -43,7 +43,7 @@ describe('quotes', () => {
     t = await makeApp();
     const { token } = await login(t.app, nextPhone());
     const q = await quote(t.app, token, { amount: 10_000 });
-    expect(q).toMatchObject({ amount: 10_000, fee: 120, total: 10_120, receive: 10_000, currency: 'XOF' });
+    expect(q).toMatchObject({ amount: 10_000, fee: 750, total: 10_750, receive: 10_000, currency: 'XOF' });
     expect(new Date(q.expiresAt).getTime() - Date.now()).toBeGreaterThan(4 * 60 * 1000);
 
     const low = await t.app.inject({ method: 'POST', url: '/v1/quotes', headers: auth(token), payload: { amount: 50, from: 'TMONEY', to: 'FLOOZ', recipientMsisdn: '+22896000001' } });
@@ -84,11 +84,11 @@ describe('transfer happy path', () => {
   it('collect -> webhook -> payout -> webhook -> COMPLETED with balanced ledger and full timeline', async () => {
     t = await makeApp();
     const { user, transfer } = await startTransfer(t);
-    expect(transfer).toMatchObject({ status: 'PENDING_COLLECTION', amount: 10_000, fee: 120, total: 10_120, from: 'TMONEY', to: 'FLOOZ' });
+    expect(transfer).toMatchObject({ status: 'PENDING_COLLECTION', amount: 10_000, fee: 750, total: 10_750, from: 'TMONEY', to: 'FLOOZ' });
     expect(transfer.paymentUrl).toMatch(/^https:\/\/mock\.invalid\/checkout\//);
 
     const collectOp = t.mock().findByTransfer(transfer.id, 'collect')[0]!;
-    expect(collectOp.request).toMatchObject({ amount: 10_120, msisdn: user.user.phone, network: 'TMONEY' });
+    expect(collectOp.request).toMatchObject({ amount: 10_750, msisdn: user.user.phone, network: 'TMONEY' });
 
     await settle(t, 'mock', transfer.id, 'collect', 'SUCCEEDED');
     let cur = await getTransfer(t.app, user.token, transfer.id);
@@ -103,9 +103,9 @@ describe('transfer happy path', () => {
     expect(cur.events.map((e: { status: string }) => e.status)).toEqual(['PENDING_COLLECTION', 'COLLECTED', 'PAYOUT_PENDING', 'COMPLETED']);
 
     const s = await expectBalancedLedger(t, transfer.id);
-    expect(s.byAccount[ACCOUNTS.feeRevenue]).toBe(-120);
-    expect(s.byAccount[ACCOUNTS.providerClearing('mock')]).toBe(10_120 - 10_000);
-    expect(s.debits).toBe(10_120 + 10_000 + 120);
+    expect(s.byAccount[ACCOUNTS.feeRevenue]).toBe(-750);
+    expect(s.byAccount[ACCOUNTS.providerClearing('mock')]).toBe(10_750 - 10_000);
+    expect(s.debits).toBe(10_750 + 10_000 + 750);
 
     const list = json(await t.app.inject({ method: 'GET', url: '/v1/transfers?limit=5', headers: auth(user.token) }));
     expect(list.items[0].id).toBe(transfer.id);
@@ -248,7 +248,7 @@ describe('provider failover', () => {
     expect(cur.status).toBe('REFUNDING');
     // Refund goes back to the payer, full amount incl. fee, via a provider supporting the source network.
     const refundOp = t.mock('mock').findByTransfer(transfer.id, 'payout').find((o) => o.request.msisdn === user.user.phone)!;
-    expect(refundOp.request).toMatchObject({ amount: 10_120, network: 'TMONEY' });
+    expect(refundOp.request).toMatchObject({ amount: 10_750, network: 'TMONEY' });
     await deliver(t.app, 'mock', t.mock('mock').settle(refundOp.providerRef, 'SUCCEEDED'));
 
     cur = await getTransfer(t.app, user.token, transfer.id);

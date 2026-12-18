@@ -24,6 +24,22 @@ import { SendAmount } from './pages/send/SendAmount';
 import { SendProgress } from './pages/send/SendProgress';
 import { SendRecipient } from './pages/send/SendRecipient';
 import { TransferReturn } from './pages/send/TransferReturn';
+import { WalletHome } from './pages/wallet/Wallet';
+import { AdminLayout } from './pages/admin/AdminLayout';
+import { AdminAlerts } from './pages/admin/Alerts';
+import { AdminControls } from './pages/admin/Controls';
+import { AdminExpenses } from './pages/admin/Expenses';
+import { AdminGrowth } from './pages/admin/Growth';
+import { AdminOverview } from './pages/admin/Overview';
+import { AdminPricing } from './pages/admin/Pricing';
+import { AdminAudit, AdminSystem } from './pages/admin/System';
+import { AdminTransactions } from './pages/admin/Transactions';
+import { AdminTreasury } from './pages/admin/Treasury';
+import { AdminUsers } from './pages/admin/Users';
+import { WalletProgress } from './pages/wallet/WalletProgress';
+import { WalletRecharge } from './pages/wallet/WalletRecharge';
+import { WalletSend } from './pages/wallet/WalletSend';
+import { WalletWithdraw } from './pages/wallet/WalletWithdraw';
 import { AuthProvider, useAuth } from './state/auth';
 import { SendFlowProvider } from './state/sendFlow';
 import { Splash } from './app/guards';
@@ -62,6 +78,11 @@ export function App() {
                 <Route path="/envoyer/suivi/:id" element={<SendProgress />} />
                 <Route path="/transfers/return" element={<TransferReturn />} />
                 <Route path="/historique" element={<History />} />
+                <Route path="/portefeuille" element={<WalletHome />} />
+                <Route path="/portefeuille/recharger" element={<WalletRecharge />} />
+                <Route path="/portefeuille/envoyer" element={<WalletSend />} />
+                <Route path="/portefeuille/retirer" element={<WalletWithdraw />} />
+                <Route path="/portefeuille/suivi/:id" element={<WalletProgress />} />
                 <Route path="/recevoir" element={<Receive />} />
                 <Route path="/demander" element={<Requests />} />
                 <Route path="/demander/nouvelle" element={<RequestNew />} />
@@ -73,6 +94,20 @@ export function App() {
                 <Route path="/profil/pin" element={<ChangePin />} />
                 <Route path="/profil/marchand" element={<MerchantMode />} />
                 <Route path="/design" element={<DesignSystem />} />
+              </Route>
+              {/* Tableau de bord admin : son propre cadre (large), réservé aux administrateurs */}
+              <Route path="/admin" element={<RequireAuth><AdminLayout /></RequireAuth>}>
+                <Route index element={<AdminOverview />} />
+                <Route path="tresorerie" element={<AdminTreasury />} />
+                <Route path="couts" element={<AdminExpenses />} />
+                <Route path="transactions" element={<AdminTransactions />} />
+                <Route path="utilisateurs" element={<AdminUsers />} />
+                <Route path="systeme" element={<AdminSystem />} />
+                <Route path="journal" element={<AdminAudit />} />
+                <Route path="alertes" element={<AdminAlerts />} />
+                <Route path="controles" element={<AdminControls />} />
+                <Route path="tarifs" element={<AdminPricing />} />
+                <Route path="croissance" element={<AdminGrowth />} />
               </Route>
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

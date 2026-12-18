@@ -106,7 +106,7 @@ export interface TransferEvent {
   at: string;
 }
 
-export type TransferType = 'P2P' | 'MERCHANT' | 'REQUEST';
+export type TransferType = 'P2P' | 'MERCHANT' | 'REQUEST' | 'RECHARGE' | 'WITHDRAWAL';
 
 export interface Transfer {
   id: string;
@@ -270,6 +270,66 @@ export interface RecipientCheck {
   canReport: boolean;
 }
 
+// ---------- Portefeuille ViraChap (solde interne) ----------
+
+export type WalletOp = 'recharge' | 'internal' | 'withdrawal';
+export type WalletTxType = 'RECHARGE' | 'INTERNAL_TRANSFER' | 'WITHDRAWAL';
+export type WalletTxStatus = 'PENDING' | 'COMPLETED' | 'FAILED';
+
+/** Opération du solde ViraChap (vue de l'utilisateur connecté). */
+export interface WalletTx {
+  id: string;
+  /** VC-AAMMJJ-XXXXXX */
+  reference: string;
+  type: WalletTxType;
+  status: WalletTxStatus;
+  /** IN : ajouté au solde (recharge, envoi reçu). OUT : sorti (envoi, retrait). */
+  direction: 'IN' | 'OUT';
+  amount: number;
+  /** 0 pour le bénéficiaire d'un envoi interne */
+  fee: number;
+  total: number;
+  currency: 'XOF';
+  /** Recharge : numéro débité. Retrait : numéro crédité. */
+  network: Network | null;
+  msisdn: string | null;
+  counterparty: PublicProfile | null;
+  note: string | null;
+  /** Recharge / retrait : transfert MoneyFusion associé (suivi détaillé) */
+  transferId: string | null;
+  externalProviderRef: string | null;
+  /** Recharge en attente : page de paiement de l'agrégateur */
+  paymentUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** GET /wallet */
+export interface WalletOverview {
+  balance: number;
+  currency: 'XOF';
+  status: 'ACTIVE' | 'FROZEN';
+  transactions: WalletTx[];
+  nextCursor: string | null;
+}
+
+/** POST /wallet/{recharge,transfer,withdraw}/preview */
+export interface WalletPreview {
+  operation: WalletOp;
+  amount: number;
+  fee: number;
+  total: number;
+  receive: number;
+  currency: 'XOF';
+}
+
+/** GET /wallet/recipients/lookup */
+export type WalletRecipient = { found: false } | { found: true; self: boolean; user: PublicProfile; phone: string };
+
+export type WalletRechargeResult = { transaction: WalletTx | null; transfer: Transfer };
+export type WalletTransferResult = { transaction: WalletTx; balance: number };
+export type WalletWithdrawResult = { transaction: WalletTx; transfer: Transfer | null; balance: number };
+
 /** Interface unique implémentée par le client HTTP et par l'API simulée. */
 export interface ApiClient {
   readonly isMock: boolean;
@@ -319,4 +379,18 @@ export interface ApiClient {
   createMerchant(input: { name: string; network: Network; msisdn: string }): Promise<Merchant>;
   merchantQr(input?: { amount?: number; ttl?: number; merchantId?: string }): Promise<MerchantQr>;
   merchantPay(input: MerchantPayRequest, idempotencyKey: string): Promise<Transfer>;
+  /** Fonctions activées sur le serveur */
+  features(): Promise<{ internalBalance: boolean }>;
+  wallet(): Promise<WalletOverview>;
+  walletTransactions(cursor?: string | null, limit?: number): Promise<Page<WalletTx>>;
+  walletTransaction(id: string): Promise<WalletTx>;
+  walletLookup(query: string): Promise<WalletRecipient>;
+  walletPreview(op: WalletOp, amount: number): Promise<WalletPreview>;
+  walletRecharge(input: { amount: number; network: Network; sourceMsisdn: string }, idempotencyKey: string): Promise<WalletRechargeResult>;
+  walletTransfer(input: { amount: number; recipient: string; pin: string; note?: string }, idempotencyKey: string): Promise<WalletTransferResult>;
+  walletWithdraw(input: { amount: number; network: Network; msisdn: string; pin: string }, idempotencyKey: string): Promise<WalletWithdrawResult>;
+  /** Tableau de bord /admin (réservé aux administrateurs : 403 ADMIN_ONLY sinon). Typé dans api/admin.ts. */
+  adminRequest<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T>;
+  /** Fichier renvoyé par une route /admin (export CSV). */
+  adminDownload(path: string): Promise<{ blob: Blob; filename: string | null }>;
 }

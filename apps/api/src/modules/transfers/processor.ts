@@ -17,6 +17,8 @@ import type { DB, Tx } from '../../db/index.js';
 import { type LegKind, providerOperations, transfers } from '../../db/schema.js';
 import type { ProviderRouter } from '../../providers/router.js';
 import { type PaymentProvider, ProviderError, type ProviderOpStatus, ProviderTemporarilyDown } from '../../providers/types.js';
+import { creditRecharge, refundWithdrawal } from '../balance/settle.js';
+import { estimateProviderFee } from '../../config/fees.js';
 import { ACCOUNTS, postJournal } from './ledger.js';
 import { note, type TransferRow, transition } from './state.js';
 
@@ -86,6 +88,7 @@ export class TransferProcessor {
       const plan = await this.db.transaction(async (tx) => {
         let t = await this.lockTransfer(tx, transferId);
         if (!t) return null;
+        if (kind === 'PAYOUT' && t.type === 'RECHARGE') return null; // une recharge n'a pas de versement
         if (kind === 'PAYOUT' && t.status === 'COLLECTED') t = await transition(tx, t, 'PAYOUT_PENDING', 'Paiement du destinataire lancé');
         if (t.status !== expectedStatus[kind] || t.needsReview) return null;
         const legs = await tx
@@ -193,6 +196,11 @@ export class TransferProcessor {
       } else if (waitForProviders) {
         // Capable providers exist but their circuits are open: the reconciler retries later.
         await note(tx, t, `${kind} en attente : agrégateurs temporairement indisponibles`);
+      } else if (kind === 'PAYOUT' && t.type === 'WITHDRAWAL') {
+        // Retrait du solde : rien à rembourser chez un agrégateur, l'argent revient sur le solde ViraChap.
+        const r = await transition(tx, t, 'REFUNDING', 'Retrait impossible sur tous les agrégateurs : solde recrédité', { failureReason: 'PAYOUT_FAILED' });
+        await refundWithdrawal(tx, r);
+        await transition(tx, r, 'REFUNDED', `Solde ViraChap recrédité de ${t.total} FCFA`);
       } else if (kind === 'PAYOUT') {
         await transition(tx, t, 'REFUNDING', 'Paiement impossible sur tous les agrégateurs : remboursement', { failureReason: 'PAYOUT_FAILED' });
         next = 'REFUND';
@@ -210,7 +218,7 @@ export class TransferProcessor {
    * advances the transfer. Idempotent: terminal legs are never changed again (except a locally expired
    * collection later confirmed paid, which triggers a refund).
    */
-  async applyLegOutcome(legId: string, status: Exclude<ProviderOpStatus, 'PENDING'>, info: { amount?: number; providerStatus?: string } = {}): Promise<void> {
+  async applyLegOutcome(legId: string, status: Exclude<ProviderOpStatus, 'PENDING'>, info: { amount?: number; providerStatus?: string; fee?: number } = {}): Promise<void> {
     let next: LegKind | null = null;
     let transferId = '';
     await this.db.transaction(async (tx) => {
@@ -233,7 +241,14 @@ export class TransferProcessor {
 
       await tx
         .update(providerOperations)
-        .set({ status, providerStatus: info.providerStatus ?? status.toLowerCase(), updatedAt: new Date(), ...(lateCollection ? { error: null } : {}) })
+        .set({
+          status,
+          providerStatus: info.providerStatus ?? status.toLowerCase(),
+          updatedAt: new Date(),
+          ...(lateCollection ? { error: null } : {}),
+          // Frais de l'agrégateur : réels s'il les donne, sinon estimés (tableau de bord admin, trésorerie).
+          ...(status === 'SUCCEEDED' ? { providerFee: info.fee ?? estimateProviderFee(leg.kind, leg.amount), providerFeeEstimated: info.fee === undefined } : {}),
+        })
         .where(eq(providerOperations.id, leg.id));
 
       const clearing = ACCOUNTS.providerClearing(leg.provider);
@@ -241,7 +256,11 @@ export class TransferProcessor {
         case 'COLLECT':
           if (status === 'SUCCEEDED') {
             await postJournal(tx, { transferId: t.id, kind: 'COLLECTION', debit: clearing, credit: ACCOUNTS.customerFunds, amount: t.total, operationId: leg.id });
-            if (t.status === 'PENDING_COLLECTION') {
+            if (t.status === 'PENDING_COLLECTION' && t.type === 'RECHARGE') {
+              t = await transition(tx, t, 'COLLECTED', `Encaissement confirmé (${leg.provider})`, { paymentUrl: null, data: { provider: leg.provider } });
+              await creditRecharge(tx, t, leg.id);
+              await transition(tx, t, 'COMPLETED', `Solde ViraChap crédité de ${t.receive} FCFA`);
+            } else if (t.status === 'PENDING_COLLECTION') {
               t = await transition(tx, t, 'COLLECTED', `Encaissement confirmé (${leg.provider})`, { paymentUrl: null, data: { provider: leg.provider } });
               next = 'PAYOUT';
             } else if (t.status === 'FAILED') {
@@ -302,7 +321,7 @@ export class TransferProcessor {
       .where(eq(providerOperations.id, leg.id));
 
     if (st.status === 'SUCCEEDED' || st.status === 'FAILED') {
-      await this.applyLegOutcome(leg.id, st.status, { ...(st.amount !== undefined ? { amount: st.amount } : {}), ...(st.providerStatus ? { providerStatus: st.providerStatus } : {}) });
+      await this.applyLegOutcome(leg.id, st.status, { ...(st.amount !== undefined ? { amount: st.amount } : {}), ...(st.providerStatus ? { providerStatus: st.providerStatus } : {}), ...(st.fee !== undefined ? { fee: st.fee } : {}) });
       return;
     }
     const age = Date.now() - leg.createdAt.getTime();

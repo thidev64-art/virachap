@@ -7,6 +7,8 @@ export const ACCOUNTS = {
   /** Funds received from customers that we still owe (to the recipient or back to the sender). */
   customerFunds: 'liability:customer_funds',
   feeRevenue: 'revenue:fees',
+  /** Ce que ViraChap doit à un utilisateur : son solde interne. */
+  balance: (userId: string) => `liability:balance:${userId}`,
 } as const;
 
 export type LedgerKind = (typeof ledgerEntries.$inferInsert)['kind'];
@@ -17,11 +19,17 @@ export type LedgerKind = (typeof ledgerEntries.$inferInsert)['kind'];
  */
 export async function postJournal(
   tx: Tx,
-  j: { transferId: string; kind: LedgerKind; debit: string; credit: string; amount: number; operationId?: string | null },
+  j: ({ transferId: string; balanceTxId?: undefined } | { transferId?: undefined; balanceTxId: string }) & {
+    kind: LedgerKind;
+    debit: string;
+    credit: string;
+    amount: number;
+    operationId?: string | null;
+  },
 ): Promise<void> {
   if (!Number.isSafeInteger(j.amount) || j.amount < 0) throw new Error('ledger amount must be a non-negative integer');
   if (j.amount === 0) return;
-  const base = { transferId: j.transferId, kind: j.kind, amount: j.amount, operationId: j.operationId ?? null };
+  const base = { transferId: j.transferId ?? null, balanceTxId: j.balanceTxId ?? null, kind: j.kind, amount: j.amount, operationId: j.operationId ?? null };
   await tx.insert(ledgerEntries).values([
     { ...base, account: j.debit, direction: 'DEBIT' },
     { ...base, account: j.credit, direction: 'CREDIT' },
@@ -41,4 +49,10 @@ export async function ledgerSummary(db: Executor, transferId: string) {
     byAccount[r.account] = (byAccount[r.account] ?? 0) + signed;
   }
   return { debits, credits, balanced: debits === credits, byAccount, entries: rows };
+}
+
+/** Solde d'un compte du grand livre (crédits - débits) : pour un solde interne, doit égaler balances.balance. */
+export async function accountBalance(db: Executor, account: string): Promise<number> {
+  const rows = await db.select({ direction: ledgerEntries.direction, amount: ledgerEntries.amount }).from(ledgerEntries).where(eq(ledgerEntries.account, account));
+  return rows.reduce((s, r) => s + (r.direction === 'CREDIT' ? r.amount : -r.amount), 0);
 }

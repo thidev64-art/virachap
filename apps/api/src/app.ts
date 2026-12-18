@@ -23,6 +23,13 @@ import { Notifier } from './modules/notifications/notifier.js';
 import { notificationRoutes } from './modules/notifications/routes.js';
 import { requestRoutes } from './modules/requests/routes.js';
 import { trustRoutes } from './modules/trust/routes.js';
+import { balanceRoutes } from './modules/balance/routes.js';
+import { adminRoutes } from './modules/admin/routes.js';
+import { controlAdminRoutes, controlPublicRoutes } from './modules/control/routes.js';
+import { SettingsStore } from './modules/control/settings.js';
+import { AlertCenter, ExternalAlertSink } from './modules/control/alerts.js';
+import { providerStreakAlert } from './modules/control/fraud.js';
+import { startAlertScan } from './jobs/alerts.js';
 import { FakePushSender, type PushSender, resolveVapid, WebPushSender } from './modules/notifications/sender.js';
 import { createProviders, createRouter, MockProvider } from './providers/index.js';
 
@@ -92,6 +99,9 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
   const vapid = resolveVapid(env);
   const push: PushSender = opts.pushSender ?? (env.isTest ? new FakePushSender() : new WebPushSender(vapid));
   const notifier = new Notifier(database.db, push, env.APP_PUBLIC_URL, app.log);
+  const sink = new ExternalAlertSink(env, app.log);
+  const alerts = new AlertCenter(database.db, sink.configured ? sink : null, app.log);
+  router.onFailureStreak = (provider, streak) => void providerStreakAlert(alerts, provider, streak);
   const ctx: AppContext = {
     env,
     database,
@@ -104,6 +114,8 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
     notifier,
     push,
     vapidPublicKey: vapid.publicKey,
+    settings: new SettingsStore(database.db),
+    alerts,
   };
   if (env.isProd) app.log.warn('Console SMS sender in use: configure a real SMS gateway before launch');
 
@@ -172,6 +184,10 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
       await v1.register(notificationRoutes, { ctx });
       await v1.register(requestRoutes, { ctx });
       await v1.register(trustRoutes, { ctx });
+      await v1.register(balanceRoutes, { ctx });
+      await v1.register(adminRoutes, { ctx, prefix: '/admin' });
+      await v1.register(controlAdminRoutes, { ctx, prefix: '/admin' });
+      await v1.register(controlPublicRoutes, { ctx });
     },
     { prefix: '/v1' },
   );
@@ -187,9 +203,11 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
 
   const stopReconciler = env.isTest ? () => undefined : startReconciler(processor, app.log, env.RECONCILER_INTERVAL_MS);
   const stopNotifier = env.isTest ? () => undefined : notifier.start(env.NOTIFY_INTERVAL_MS);
+  const stopAlertScan = env.isTest ? () => undefined : startAlertScan(ctx, env.ALERT_SCAN_INTERVAL_MS);
   app.addHook('onClose', async () => {
     stopReconciler();
     stopNotifier();
+    stopAlertScan();
     for (const p of providers) if (p instanceof MockProvider) p.dispose();
     if (ownsDb) await database.close();
   });

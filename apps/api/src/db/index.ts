@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { uptime } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
@@ -78,7 +79,10 @@ function lockPgliteDir(dir: string) {
   const lock = `${dir}.lock`;
   try {
     const pid = Number(readFileSync(lock, 'utf8'));
-    if (pid && pid !== process.pid && isAlive(pid)) {
+    // Verrou écrit avant le dernier démarrage du PC : périmé, même si Windows a redonné ce numéro à un autre programme.
+    const bootedAt = Date.now() - uptime() * 1000;
+    const stale = statSync(lock).mtimeMs < bootedAt;
+    if (pid && pid !== process.pid && !stale && isAlive(pid)) {
       throw new Error(`La base ${dir} est déjà utilisée par une autre API (processus ${pid}). Arrêtez-la avant d'en lancer une seconde.`);
     }
   } catch (e) {

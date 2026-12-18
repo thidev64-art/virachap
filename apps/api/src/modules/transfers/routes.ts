@@ -39,12 +39,12 @@ export async function runIdempotentTransfer(
   ctx: AppContext,
   req: FastifyRequest,
   reply: FastifyReply,
-  a: Omit<CreateTransferArgs, 'userId' | 'idempotencyKey'> & { pin: string },
+  a: Omit<CreateTransferArgs, 'userId' | 'idempotencyKey'> & { pin: string | null },
 ) {
   const userId = requireUser(req);
   const idempotencyKey = idempotencyKeyOf(req);
   const existing = await findIdempotent(ctx, userId, a.scope, idempotencyKey, a.requestHash);
-  await verifyPin(ctx, userId, a.pin);
+  if (a.pin !== null) await verifyPin(ctx, userId, a.pin);
   let transferId = existing?.transferId ?? null;
   let created = false;
   if (!transferId) {
@@ -78,6 +78,7 @@ export async function transferRoutes(app: FastifyInstance, { ctx }: { ctx: AppCo
           to: networkSchema,
           recipientMsisdn: msisdnSchema.optional(),
           recipientUsername: z.string().min(1).max(40).optional(),
+          promoCode: z.string().trim().min(1).max(40).optional(),
         })
         .refine((b) => !!b.recipientMsisdn !== !!b.recipientUsername, 'Indiquez un numéro ou un pseudo'),
       req.body,

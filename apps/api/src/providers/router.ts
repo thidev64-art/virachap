@@ -85,6 +85,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export class ProviderRouter {
   private readonly breakers = new Map<string, CircuitBreaker>();
   private readonly byName = new Map<string, PaymentProvider>();
+  /** Échecs techniques consécutifs par agrégateur (remis à zéro dès qu'il répond). */
+  private readonly streaks = new Map<string, number>();
+  /** Radar : appelé à chaque échec au-delà de `streakAlertAfter` échecs consécutifs. */
+  onFailureStreak: ((provider: string, streak: number) => void) | null = null;
+  streakAlertAfter = 3;
 
   constructor(
     /** Priority order. */
@@ -137,6 +142,7 @@ export class ProviderRouter {
           () => new ProviderError('AMBIGUOUS', `${provider.name}: timeout after send`),
         );
         breaker.onSuccess();
+        this.streaks.set(provider.name, 0);
         return res;
       } catch (err) {
         const pe =
@@ -145,9 +151,11 @@ export class ProviderRouter {
             : new ProviderError('AMBIGUOUS', `${provider.name}: unexpected error ${(err as Error)?.message ?? err}`);
         if (pe.kind === 'REJECTED') {
           breaker.onSuccess(); // the provider is up, it just said no
+          this.streaks.set(provider.name, 0);
           throw pe;
         }
         breaker.onFailure();
+        this.recordFailure(provider.name);
         if (pe.kind === 'UNAVAILABLE' && pe.retryable && attempt < retries) {
           await sleep((this.opts.backoffMs ?? 200) * 2 ** attempt);
           continue;
@@ -173,6 +181,22 @@ export class ProviderRouter {
         throw err;
       }
     }
+  }
+
+  private recordFailure(name: string) {
+    const streak = (this.streaks.get(name) ?? 0) + 1;
+    this.streaks.set(name, streak);
+    if (streak > this.streakAlertAfter && this.onFailureStreak) {
+      try {
+        this.onFailureStreak(name, streak);
+      } catch {
+        // le radar ne doit jamais gêner un paiement
+      }
+    }
+  }
+
+  failureStreak(name: string) {
+    return this.streaks.get(name) ?? 0;
   }
 
   health() {

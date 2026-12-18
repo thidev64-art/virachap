@@ -21,11 +21,12 @@ describe('networks', () => {
 });
 
 describe('fees', () => {
-  it('uses integer tiered fees with min/max', () => {
-    expect(computeFee(100)).toBe(FEE_SCHEDULE.minFee);
-    expect(computeFee(10_000)).toBe(120);
-    expect(computeFee(100_000)).toBe(1000);
-    expect(computeFee(500_000)).toBe(4000);
+  it('7 % du montant (arrondi au franc supérieur) + 50 FCFA fixes, sans plafond', () => {
+    expect(computeFee(200)).toBe(64); // 14 + 50
+    expect(computeFee(1_000)).toBe(120);
+    expect(computeFee(10_001)).toBe(751); // arrondi au franc supérieur
+    expect(computeFee(500_000)).toBe(35_050); // pas de plafond
+    expect(FEE_SCHEDULE.fixedFee).toBe(50);
     expect(Number.isInteger(computeFee(3333))).toBe(true);
     expect(() => computeFee(10.5)).toThrow();
   });

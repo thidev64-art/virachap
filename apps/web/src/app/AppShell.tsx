@@ -21,7 +21,7 @@ function activeTab(path: string): string | null {
   return null;
 }
 
-const HIDE_TABBAR = [/^\/envoyer\/.+/, /^\/demander\/.+/, /^\/profil\/pin/, /^\/design/];
+const HIDE_TABBAR = [/^\/envoyer\/.+/, /^\/portefeuille\/.+/, /^\/demander\/.+/, /^\/profil\/pin/, /^\/design/];
 
 export function AppShell() {
   const { pathname } = useLocation();

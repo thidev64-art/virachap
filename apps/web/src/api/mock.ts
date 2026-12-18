@@ -25,7 +25,15 @@ import {
   type RequestStatus,
   type RecipientCheck,
   type ReportReason,
+  type WalletOp,
+  type WalletPreview,
+  type WalletRechargeResult,
+  type WalletRecipient,
+  type WalletTransferResult,
+  type WalletTx,
+  type WalletWithdrawResult,
 } from './types';
+import { WALLET_FEES, WALLET_MAX, walletFee } from '../lib/wallet';
 
 export const MOCK_OTP = '123456';
 const SESSION_KEY = 'vc.mock.session';
@@ -141,16 +149,9 @@ function fail(status: number, code: string, details?: Record<string, unknown>): 
   throw new ApiError(status, code, messageForCode(code, details), details);
 }
 
-/** Miroir de apps/api/src/config/fees.ts (barème par paliers, arrondi au franc supérieur). */
-const FEE_TIERS = [
-  { upTo: 5_000, bps: 150 },
-  { upTo: 50_000, bps: 120 },
-  { upTo: 200_000, bps: 100 },
-  { upTo: Infinity, bps: 80 },
-];
+/** Miroir de apps/api/src/config/fees.ts : 7 % du montant (arrondi au franc supérieur) + 50 FCFA fixes. */
 export function computeFee(amount: number): number {
-  const tier = FEE_TIERS.find((t) => amount <= t.upTo)!;
-  return Math.min(5_000, Math.max(25, Math.ceil((amount * tier.bps) / 10_000)));
+  return Math.ceil((amount * 700) / 10_000) + 50;
 }
 
 const CONTACTS: Array<Pick<Contact, 'msisdn' | 'network'>> = [
@@ -411,6 +412,60 @@ export function createMockApi(): ApiClient {
     void _events;
     return rest;
   };
+
+  // ----- Portefeuille ViraChap (démo : 2 500 FCFA offerts, recharges et retraits aboutis en ~3 s) -----
+  let walletBalance = 2_500;
+  const walletTxs: WalletTx[] = [];
+  const walletKeys = new Map<string, unknown>();
+  const walletRef = () => `VC-${new Date().toISOString().slice(2, 10).replace(/-/g, '')}-${uuid().replace(/-/g, '').slice(0, 6).toUpperCase()}`;
+  const walletPreviewOf = (op: WalletOp, amount: number): WalletPreview => {
+    if (!Number.isInteger(amount) || amount < WALLET_FEES[op].minAmount) fail(400, 'AMOUNT_TOO_LOW');
+    if (amount > WALLET_MAX) fail(400, 'AMOUNT_TOO_HIGH');
+    const fee = walletFee(op, amount);
+    return { operation: op, amount, fee, total: amount + fee, receive: amount, currency: 'XOF' };
+  };
+  const newWalletTx = (p: Omit<WalletTx, 'id' | 'reference' | 'currency' | 'createdAt' | 'updatedAt' | 'externalProviderRef' | 'paymentUrl' | 'note'> & Partial<WalletTx>): WalletTx => {
+    const now = new Date().toISOString();
+    const t: WalletTx = { id: uuid(), reference: walletRef(), currency: 'XOF', createdAt: now, updatedAt: now, externalProviderRef: null, paymentUrl: null, note: null, ...p };
+    walletTxs.unshift(t);
+    return t;
+  };
+  const walletTransferOf = (type: 'RECHARGE' | 'WITHDRAWAL', p: WalletPreview, network: Network, msisdn: string, status: TransferStatus): Transfer => {
+    const now = new Date().toISOString();
+    const t: Transfer = {
+      id: uuid(),
+      type,
+      status,
+      amount: p.amount,
+      fee: p.fee,
+      total: p.total,
+      receive: p.receive,
+      currency: 'XOF',
+      from: network,
+      to: network,
+      sourceMsisdn: msisdn,
+      recipientMsisdn: msisdn,
+      merchant: null,
+      paymentUrl: null,
+      failureReason: null,
+      needsReview: false,
+      createdAt: now,
+      updatedAt: now,
+      events: [{ status, from: null, note: null, at: now }],
+    };
+    transfers.unshift(t);
+    return t;
+  };
+
+  function walletLookupLocal(query: string): WalletRecipient {
+    const s = requireAuth();
+    const q = query.trim();
+    const msisdn = normalizeMsisdn(q.replace(/^@/, ''));
+    if (msisdn && (msisdn === s.phone)) return { found: true, self: true, user: { username: s.username ?? 'moi', displayName: s.displayName ?? null, avatarUrl: null }, phone: maskMsisdn(s.phone) };
+    const d = msisdn ? DIRECTORY.find((x) => Object.values(x.wallets).includes(msisdn)) : DIRECTORY.find((x) => x.username === normUser(q));
+    if (!d) return { found: false };
+    return { found: true, self: false, user: publicOf(d), phone: maskMsisdn(Object.values(d.wallets)[0] ?? '+22890000000') };
+  }
 
   return {
     isMock: true,
@@ -882,6 +937,117 @@ export function createMockApi(): ApiClient {
       usedNonces.add(nonce);
       idempotency.set(key, t);
       return clone(t);
+    },
+
+    async features() {
+      return { internalBalance: true };
+    },
+
+    async wallet() {
+      await wait(150, 350);
+      requireAuth();
+      return { balance: walletBalance, currency: 'XOF', status: 'ACTIVE', transactions: clone(walletTxs.slice(0, 20)), nextCursor: null };
+    },
+
+    async walletTransactions() {
+      await wait(150, 350);
+      requireAuth();
+      return { items: clone(walletTxs), nextCursor: null };
+    },
+
+    async walletTransaction(id) {
+      await wait(100, 200);
+      requireAuth();
+      const t = walletTxs.find((x) => x.id === id);
+      if (!t) fail(404, 'TRANSACTION_NOT_FOUND');
+      return clone(t);
+    },
+
+    async walletLookup(query) {
+      await wait(200, 400);
+      return walletLookupLocal(query);
+    },
+
+    async walletPreview(op, amount) {
+      await wait(120, 260);
+      requireAuth();
+      return walletPreviewOf(op, amount);
+    },
+
+    async walletRecharge({ amount, network, sourceMsisdn }, key) {
+      await wait(500, 900);
+      const prev = walletKeys.get(`r:${key}`);
+      if (prev) return clone(prev as WalletRechargeResult);
+      const s = requireAuth();
+      const p = walletPreviewOf('recharge', amount);
+      const source = normalizeMsisdn(sourceMsisdn);
+      if (!source || !s.wallets.some((w) => w.msisdn === source)) fail(400, 'SOURCE_NOT_LINKED');
+      const t = walletTransferOf('RECHARGE', p, network, source, 'PENDING_COLLECTION');
+      t.paymentUrl = `${window.location.origin}/portefeuille/suivi/${t.id}`;
+      const tx = newWalletTx({ type: 'RECHARGE', status: 'PENDING', direction: 'IN', amount: p.amount, fee: p.fee, total: p.total, network, msisdn: source, counterparty: null, transferId: t.id });
+      setTimeout(() => {
+        setStatus(t, 'COLLECTED');
+        setStatus(t, 'COMPLETED', `Solde ViraChap crédité de ${p.amount} FCFA`);
+        t.failureReason = null;
+        walletBalance += p.amount;
+        tx.status = 'COMPLETED';
+        tx.updatedAt = new Date().toISOString();
+      }, 3000);
+      const r: WalletRechargeResult = { transaction: clone(tx), transfer: clone(t) };
+      walletKeys.set(`r:${key}`, r);
+      return clone(r);
+    },
+
+    async walletTransfer({ amount, recipient, pin, note }, key) {
+      await wait(400, 700);
+      const prev = walletKeys.get(`t:${key}`);
+      if (prev) return clone(prev as WalletTransferResult);
+      requireAuth();
+      checkPin(pin);
+      const found = walletLookupLocal(recipient);
+      if (!found.found) fail(404, 'RECIPIENT_NOT_FOUND');
+      if (found.self) fail(400, 'SELF_TRANSFER');
+      const p = walletPreviewOf('internal', amount);
+      if (walletBalance < p.total) fail(422, 'INSUFFICIENT_BALANCE', { balance: walletBalance, required: p.total });
+      walletBalance -= p.total;
+      const tx = newWalletTx({ type: 'INTERNAL_TRANSFER', status: 'COMPLETED', direction: 'OUT', amount: p.amount, fee: p.fee, total: p.total, network: null, msisdn: null, counterparty: found.user, transferId: null, note: note ?? null });
+      const r: WalletTransferResult = { transaction: clone(tx), balance: walletBalance };
+      walletKeys.set(`t:${key}`, r);
+      return clone(r);
+    },
+
+    async walletWithdraw({ amount, network, msisdn, pin }, key) {
+      await wait(500, 900);
+      const prev = walletKeys.get(`w:${key}`);
+      if (prev) return clone(prev as WalletWithdrawResult);
+      requireAuth();
+      checkPin(pin);
+      const to = normalizeMsisdn(msisdn);
+      if (!to) fail(400, 'VALIDATION_ERROR');
+      if (detectNetwork(to) && detectNetwork(to) !== network) fail(400, 'NETWORK_MISMATCH');
+      const p = walletPreviewOf('withdrawal', amount);
+      if (walletBalance < p.total) fail(422, 'INSUFFICIENT_BALANCE', { balance: walletBalance, required: p.total });
+      walletBalance -= p.total;
+      const t = walletTransferOf('WITHDRAWAL', p, network, to, 'COLLECTED');
+      const tx = newWalletTx({ type: 'WITHDRAWAL', status: 'PENDING', direction: 'OUT', amount: p.amount, fee: p.fee, total: p.total, network, msisdn: to, counterparty: null, transferId: t.id });
+      setTimeout(() => setStatus(t, 'PAYOUT_PENDING'), 1000);
+      setTimeout(() => {
+        setStatus(t, 'COMPLETED');
+        tx.status = 'COMPLETED';
+        tx.updatedAt = new Date().toISOString();
+      }, 3000);
+      const r: WalletWithdrawResult = { transaction: clone(tx), transfer: clone(t), balance: walletBalance };
+      walletKeys.set(`w:${key}`, r);
+      return clone(r);
+    },
+
+    // Mode démo : personne n'est administrateur (le lien /admin n'apparaît pas).
+    async adminRequest() {
+      await wait(150, 300);
+      return fail(403, 'ADMIN_ONLY');
+    },
+    async adminDownload() {
+      return fail(403, 'ADMIN_ONLY');
     },
   };
 }

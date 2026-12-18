@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, lt, notInArray, or, sql } from 'drizzle-orm';
-import { computeFee, FEE_SCHEDULE, LIMITS, MERCHANT_FEE_SCHEDULE, QUOTE_TTL_MS } from '../../config/fees.js';
+import { computeFee, MERCHANT_FEE_SCHEDULE, QUOTE_TTL_MS } from '../../config/fees.js';
 import { detectNetwork, type Network } from '../../config/networks.js';
 import type { AppContext } from '../../context.js';
 import type { Tx } from '../../db/index.js';
@@ -7,14 +7,17 @@ import { idempotencyKeys, merchants, quotes, transferEvents, transfers, users, w
 import { AppError, badRequest, conflict, notFound } from '../../lib/errors.js';
 import { maskMsisdn, profilesById, type PublicProfile } from '../profiles/service.js';
 import type { TransferRow } from './state.js';
+import { DEFAULT_LIMITS, type PlatformSettings, scheduleOf } from '../control/settings.js';
+import { assertOpen } from '../control/switches.js';
+import { priceWithPromo, redeemPromo } from '../control/promos.js';
 
 export type QuoteRow = typeof quotes.$inferSelect;
 
-function startOfUtcDay(d = new Date()) {
+export function startOfUtcDay(d = new Date()) {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 }
 
-async function usedToday(db: AppContext['db'] | Tx, userId: string): Promise<number> {
+export async function usedToday(db: AppContext['db'] | Tx, userId: string): Promise<number> {
   const [row] = await db
     .select({ s: sql<string>`coalesce(sum(${transfers.total}), 0)` })
     .from(transfers)
@@ -22,27 +25,45 @@ async function usedToday(db: AppContext['db'] | Tx, userId: string): Promise<num
   return Number(row?.s ?? 0);
 }
 
-export function checkAmountLimits(amount: number) {
-  if (amount < LIMITS.minAmount) throw badRequest('AMOUNT_TOO_LOW', `Montant minimum : ${LIMITS.minAmount} FCFA`);
-  if (amount > LIMITS.maxPerTransaction) throw badRequest('AMOUNT_TOO_HIGH', `Montant maximum par transaction : ${LIMITS.maxPerTransaction} FCFA`);
+/** Montant minimum / maximum par transaction (réglables depuis /admin, Tarifs & Plafonds). */
+export function checkAmountLimits(amount: number, limits: { minAmount: number; maxPerTransaction: number } = DEFAULT_LIMITS) {
+  if (amount < limits.minAmount) throw badRequest('AMOUNT_TOO_LOW', `Montant minimum : ${limits.minAmount} FCFA`);
+  if (amount > limits.maxPerTransaction) throw badRequest('AMOUNT_TOO_HIGH', `Montant maximum par transaction : ${limits.maxPerTransaction} FCFA`);
 }
+
+const dailyLimitError = () => new AppError(422, 'DAILY_LIMIT_EXCEEDED', 'Plafond journalier atteint');
 
 export async function createQuote(
   ctx: AppContext,
   userId: string,
-  input: { amount: number; from: Network; to: Network; recipientMsisdn: string; recipientUserId?: string | null; recipientByUsername?: boolean },
+  input: {
+    amount: number;
+    from: Network;
+    to: Network;
+    recipientMsisdn: string;
+    recipientUserId?: string | null;
+    recipientByUsername?: boolean;
+    promoCode?: string | undefined;
+  },
   tx?: Tx,
   merchant?: { id: string },
+  /** Réglages lus AVANT la transaction de l'appelant (obligatoire quand `tx` est donné). */
+  settings?: PlatformSettings,
 ) {
-  checkAmountLimits(input.amount);
+  const s = settings ?? (await ctx.settings.get());
+  assertOpen(s, 'bridge', [input.from, input.to]);
+  checkAmountLimits(input.amount, s.limits);
   const recipientNetwork = detectNetwork(input.recipientMsisdn);
   if (recipientNetwork !== input.to) {
     throw badRequest('NETWORK_MISMATCH', 'Le numéro du destinataire ne correspond pas au réseau choisi');
   }
-  const fee = computeFee(input.amount, merchant ? MERCHANT_FEE_SCHEDULE : FEE_SCHEDULE);
-  const total = input.amount + fee;
   const db = tx ?? ctx.db;
-  if ((await usedToday(db, userId)) + total > LIMITS.maxPerDay) throw new AppError(422, 'DAILY_LIMIT_EXCEEDED', 'Plafond journalier atteint');
+  const base = computeFee(input.amount, merchant ? MERCHANT_FEE_SCHEDULE : scheduleOf(s.fees.bridge));
+  // Code promo : réduction des frais ViraChap seulement (un paiement marchand n'a pas de frais).
+  const priced = merchant ? { fee: base, discount: 0, promo: null } : await priceWithPromo(db, base, input.promoCode, userId, 'bridge');
+  const fee = priced.fee;
+  const total = input.amount + fee;
+  if ((await usedToday(db, userId)) + total > s.limits.maxPerDay) throw dailyLimitError();
   const [q] = await db
     .insert(quotes)
     .values({
@@ -58,6 +79,8 @@ export async function createQuote(
       recipientMsisdn: input.recipientMsisdn,
       recipientUserId: input.recipientUserId ?? null,
       recipientByUsername: !!input.recipientByUsername,
+      promoCodeId: priced.promo?.id ?? null,
+      promoDiscount: priced.discount,
       expiresAt: new Date(Date.now() + QUOTE_TTL_MS),
     })
     .returning();
@@ -76,16 +99,19 @@ export const quoteView = (q: QuoteRow, recipientUser: PublicProfile | null = nul
   recipientUser,
   currency: 'XOF' as const,
   expiresAt: q.expiresAt.toISOString(),
+  ...(q.promoCodeId ? { promoDiscount: q.promoDiscount, feeBeforeDiscount: q.fee + q.promoDiscount } : {}),
 });
 
 export interface CreateTransferArgs {
   userId: string;
   idempotencyKey: string;
-  scope: 'transfer' | 'merchant_pay';
+  scope: 'transfer' | 'merchant_pay' | 'wallet_recharge';
   requestHash: string;
   sourceMsisdn: string;
-  /** Returns the quote to execute, locked/validated inside the transaction. */
-  resolveQuote: (tx: Tx) => Promise<QuoteRow>;
+  /** Returns the quote to execute, locked/validated inside the transaction (réglages lus avant la transaction). */
+  resolveQuote: (tx: Tx, settings: PlatformSettings) => Promise<QuoteRow>;
+  /** Écritures liées, dans la même transaction que la création (ex. l'opération du portefeuille d'une recharge). */
+  afterInsert?: (tx: Tx, t: TransferRow) => Promise<void>;
 }
 
 /** Looks up an idempotency record; throws 409 if the key was used with a different body. */
@@ -103,6 +129,8 @@ export async function findIdempotent(ctx: AppContext, userId: string, scope: str
  * the second INSERT waits on the first one's unique key and then returns the same transfer.
  */
 export async function createTransfer(ctx: AppContext, a: CreateTransferArgs): Promise<{ transferId: string; created: boolean }> {
+  // Lus avant la transaction : avec PGlite (une seule connexion) une lecture hors transaction attendrait sa fin.
+  const settings = await ctx.settings.get();
   return ctx.db.transaction(async (tx) => {
     const ins = await tx
       .insert(idempotencyKeys)
@@ -121,7 +149,7 @@ export async function createTransfer(ctx: AppContext, a: CreateTransferArgs): Pr
 
     // Serialize money creation per user (daily limit check is race-free).
     await tx.select({ id: users.id }).from(users).where(eq(users.id, a.userId)).for('update');
-    const q = await a.resolveQuote(tx);
+    const q = await a.resolveQuote(tx, settings);
     if (q.userId !== a.userId) throw notFound('QUOTE_NOT_FOUND', 'Devis introuvable');
     if (q.usedAt) throw conflict('QUOTE_ALREADY_USED', 'Ce devis a déjà été utilisé');
     if (q.expiresAt.getTime() <= Date.now()) throw badRequest('QUOTE_EXPIRED', 'Devis expiré, recommencez');
@@ -134,8 +162,15 @@ export async function createTransfer(ctx: AppContext, a: CreateTransferArgs): Pr
     if (wallet.network !== q.fromNetwork) throw badRequest('NETWORK_MISMATCH', 'Le numéro source ne correspond pas au réseau choisi');
     if (q.type === 'P2P' && a.sourceMsisdn === q.recipientMsisdn) throw badRequest('SAME_NUMBER', 'Source et destinataire identiques');
 
-    checkAmountLimits(q.amount);
-    if ((await usedToday(tx, a.userId)) + q.total > LIMITS.maxPerDay) throw new AppError(422, 'DAILY_LIMIT_EXCEEDED', 'Plafond journalier atteint');
+    // Interrupteurs : vérifiés à l'exécution aussi (un devis a pu être fait juste avant la coupure).
+    if (q.type === 'RECHARGE') {
+      assertOpen(settings, 'recharge', [q.fromNetwork]);
+      checkAmountLimits(q.amount, { minAmount: settings.limits.rechargeMin, maxPerTransaction: settings.limits.maxPerTransaction });
+    } else {
+      assertOpen(settings, 'bridge', [q.fromNetwork, q.toNetwork]);
+      checkAmountLimits(q.amount, settings.limits);
+    }
+    if ((await usedToday(tx, a.userId)) + q.total > settings.limits.maxPerDay) throw dailyLimitError();
 
     await tx.update(quotes).set({ usedAt: new Date() }).where(eq(quotes.id, q.id));
     const [t] = await tx
@@ -156,9 +191,14 @@ export async function createTransfer(ctx: AppContext, a: CreateTransferArgs): Pr
         recipientMsisdn: q.recipientMsisdn,
         recipientUserId: q.recipientUserId,
         recipientByUsername: q.recipientByUsername,
+        promoCodeId: q.promoCodeId,
+        promoDiscount: q.promoDiscount,
       })
       .returning();
     await tx.insert(transferEvents).values({ transferId: t!.id, fromStatus: null, toStatus: 'PENDING_COLLECTION', note: 'Transfert créé' });
+    // Code promo compté à la création (rendu si l'encaissement échoue) : jamais au-delà de max_uses.
+    if (q.promoCodeId) await redeemPromo(tx, { promoCodeId: q.promoCodeId, userId: a.userId, discount: q.promoDiscount, transferId: t!.id });
+    if (a.afterInsert) await a.afterInsert(tx, t!);
     await tx
       .update(idempotencyKeys)
       .set({ transferId: t!.id })

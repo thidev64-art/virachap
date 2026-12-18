@@ -21,6 +21,8 @@ export function directionOf(t: Pick<Transfer, 'sourceMsisdn' | 'recipientMsisdn'
 /** Nom affiché de la contrepartie. */
 export function counterpartyLabel(t: Transfer, mine: ReadonlySet<string> = new Set()): string {
   if (t.merchant) return t.merchant.name;
+  if (t.type === 'RECHARGE') return 'Recharge ViraChap';
+  if (t.type === 'WITHDRAWAL') return 'Retrait ViraChap';
   // Paiement reçu sur une demande « Payez-moi » : celui qui a payé.
   if (t.incoming) return t.payer?.name || formatPhone(t.sourceMsisdn);
   if (t.recipientUser) return t.recipientUser.displayName || `@${t.recipientUser.username}`;

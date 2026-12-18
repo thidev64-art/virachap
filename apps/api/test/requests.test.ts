@@ -44,7 +44,7 @@ describe('demandes « Payez-moi »', () => {
     expect(r.url).toBe(`http://localhost:5173/p/${r.code}`);
 
     const p = json(await t.app.inject({ method: 'GET', url: `/v1/pay/${r.code}` }));
-    expect(p).toMatchObject({ amount: 5_000, fee: 75, total: 5_075, status: 'OPEN', requester: { displayName: 'Kofi Mensah', username: 'kofi_req', phone: '+228 •• •• 40 00' } });
+    expect(p).toMatchObject({ amount: 5_000, fee: 400, total: 5_400, status: 'OPEN', requester: { displayName: 'Kofi Mensah', username: 'kofi_req', phone: '+228 •• •• 40 00' } });
     expect(JSON.stringify(p)).not.toContain('90444000');
 
     expect((await t.app.inject({ method: 'GET', url: '/v1/pay/AAAAAAAAAA' })).statusCode).toBe(404);
@@ -63,7 +63,7 @@ describe('demandes « Payez-moi »', () => {
     const res = await pay(r.code, GUEST, { payerName: 'Afi' });
     expect(res.statusCode).toBe(201);
     const { attempt, token } = json(res);
-    expect(attempt).toMatchObject({ status: 'PENDING_COLLECTION', total: 5_075, from: 'FLOOZ', to: 'TMONEY' });
+    expect(attempt).toMatchObject({ status: 'PENDING_COLLECTION', total: 5_400, from: 'FLOOZ', to: 'TMONEY' });
 
     // Rejouer (double clic) avec le même numéro : même tentative.
     const again = await pay(r.code, GUEST, { payerName: 'Afi' });

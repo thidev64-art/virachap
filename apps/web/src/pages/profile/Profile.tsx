@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useAsync } from '../../lib/hooks';
 import { LIMITS } from '../../lib/transfer';
 import { useNavigate } from 'react-router';
-import { ChevronRight, KeyRound, Monitor, Moon, Palette, Plus, Star, Store, Sun, Trash2 } from '../../design-system/icons';
+import { ChartBars, ChevronRight, KeyRound, Monitor, Moon, Palette, Plus, Star, Store, Sun, Trash2 } from '../../design-system/icons';
 import { api, errorMessage, USE_MOCK, type Wallet } from '../../api';
 import { Page } from '../../app/Page';
 import {
@@ -24,6 +24,7 @@ import {
 import { formatAmount, formatPhone } from '../../lib/format';
 import { detectNetwork, NETWORK_META, normalizeMsisdn, type Network } from '../../lib/network';
 import { getThemePreference, setThemePreference, type ThemePreference } from '../../lib/theme';
+import { useIsAdmin } from '../../state/admin';
 import { useAuth, useMyNumbers } from '../../state/auth';
 import { NotificationsSection } from './Notifications';
 import s from './profile.module.css';
@@ -91,6 +92,7 @@ export function Profile() {
   const [removing, setRemoving] = useState<Wallet | null>(null);
   const [busy, setBusy] = useState(false);
   const mine = useMyNumbers();
+  const isAdmin = useIsAdmin();
   const recent = useAsync(() => api.listTransfers(null, 50), []);
   const usedToday = useMemo(() => {
     const start = new Date();
@@ -160,6 +162,7 @@ export function Profile() {
       <ListSection header="Sécurité">
         <ListItem leading={<IconTile tone="blue" icon={<KeyRound />} />} title="Changer mon PIN" onClick={() => navigate('/profil/pin')} chevron />
         <ListItem leading={<IconTile tone="orange" icon={<Store />} />} title="Mode marchand" trailing={<Badge tone="neutral">Bêta</Badge>} onClick={() => navigate('/profil/marchand')} chevron />
+        {isAdmin && <ListItem leading={<IconTile tone="ink" icon={<ChartBars />} />} title="Tableau de bord admin" onClick={() => navigate('/admin')} chevron />}
       </ListSection>
 
       <ListSection header="Apparence">

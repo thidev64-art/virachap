@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { detectNetwork, maskMsisdn } from '../../config/networks.js';
 import type { AppContext } from '../../context.js';
-import { otpChallenges, users, wallets } from '../../db/schema.js';
+import { balances, otpChallenges, users, wallets } from '../../db/schema.js';
 import { randomDigits } from '../../lib/crypto.js';
 import { AppError, badRequest, forbidden, notFound, tooMany, unauthorized } from '../../lib/errors.js';
 import { hashSecret, verifySecret } from '../../lib/hashing.js';
@@ -79,6 +79,8 @@ export async function verifyOtp(ctx: AppContext, phone: string, code: string): P
       if (network) {
         await tx.insert(wallets).values({ userId: user.id, network, msisdn: phone, label: 'Mon numéro' }).onConflictDoNothing();
       }
+      // Solde ViraChap à 0, créé à l'inscription (même si le portefeuille est désactivé : prêt le jour où il s'active).
+      await tx.insert(balances).values({ userId: user.id }).onConflictDoNothing();
     }
     return { kind: 'ok' as const, user, isNew };
   });

@@ -63,6 +63,26 @@ import { UserIcon } from '@phosphor-icons/react/dist/csr/User';
 import { AtIcon } from '@phosphor-icons/react/dist/csr/At';
 import { PencilSimpleIcon } from '@phosphor-icons/react/dist/csr/PencilSimple';
 import { UserPlusIcon } from '@phosphor-icons/react/dist/csr/UserPlus';
+import { ChartBarIcon } from '@phosphor-icons/react/dist/csr/ChartBar';
+import { ClipboardTextIcon } from '@phosphor-icons/react/dist/csr/ClipboardText';
+import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/csr/DownloadSimple';
+import { GaugeIcon } from '@phosphor-icons/react/dist/csr/Gauge';
+import { HardDrivesIcon } from '@phosphor-icons/react/dist/csr/HardDrives';
+import { ListBulletsIcon } from '@phosphor-icons/react/dist/csr/ListBullets';
+import { MagnifyingGlassIcon } from '@phosphor-icons/react/dist/csr/MagnifyingGlass';
+import { ReceiptIcon } from '@phosphor-icons/react/dist/csr/Receipt';
+import { SnowflakeIcon } from '@phosphor-icons/react/dist/csr/Snowflake';
+import { UsersThreeIcon } from '@phosphor-icons/react/dist/csr/UsersThree';
+import { VaultIcon } from '@phosphor-icons/react/dist/csr/Vault';
+import { SidebarSimpleIcon } from '@phosphor-icons/react/dist/csr/SidebarSimple';
+import { MegaphoneIcon } from '@phosphor-icons/react/dist/csr/Megaphone';
+import { TicketIcon } from '@phosphor-icons/react/dist/csr/Ticket';
+import { SlidersHorizontalIcon } from '@phosphor-icons/react/dist/csr/SlidersHorizontal';
+import { PowerIcon } from '@phosphor-icons/react/dist/csr/Power';
+import { PulseIcon } from '@phosphor-icons/react/dist/csr/Pulse';
+import { DatabaseIcon } from '@phosphor-icons/react/dist/csr/Database';
+import { SirenIcon } from '@phosphor-icons/react/dist/csr/Siren';
+import { ListIcon } from '@phosphor-icons/react/dist/csr/List';
 
 export type { IconProps, IconWeight };
 export type AppIcon = ComponentType<IconProps>;
@@ -143,3 +163,25 @@ export const FILLED: Partial<Record<string, AppIcon>> = {
   pay: withWeight(ScanIcon, 'bold', 'ScanBold'),
   profile: withWeight(UserCircleIcon, 'fill', 'UserFill'),
 };
+
+// Tableau de bord admin
+export const ChartBars = withWeight(ChartBarIcon, 'duotone', 'ChartBar');
+export const ClipboardText = withWeight(ClipboardTextIcon, 'duotone', 'ClipboardText');
+export const DownloadSimple = withWeight(DownloadSimpleIcon, 'duotone', 'DownloadSimple');
+export const Gauge = withWeight(GaugeIcon, 'duotone', 'Gauge');
+export const HardDrives = withWeight(HardDrivesIcon, 'duotone', 'HardDrives');
+export const ListBullets = withWeight(ListBulletsIcon, 'duotone', 'ListBullets');
+export const Search = withWeight(MagnifyingGlassIcon, 'duotone', 'MagnifyingGlass');
+export const Receipt = withWeight(ReceiptIcon, 'duotone', 'Receipt');
+export const Snowflake = withWeight(SnowflakeIcon, 'duotone', 'Snowflake');
+export const UsersThree = withWeight(UsersThreeIcon, 'duotone', 'UsersThree');
+export const Vault = withWeight(VaultIcon, 'duotone', 'Vault');
+export const SidebarSimple = withWeight(SidebarSimpleIcon, 'duotone', 'SidebarSimple');
+export const Megaphone = withWeight(MegaphoneIcon, 'duotone', 'Megaphone');
+export const Ticket = withWeight(TicketIcon, 'duotone', 'Ticket');
+export const Sliders = withWeight(SlidersHorizontalIcon, 'duotone', 'SlidersHorizontal');
+export const Power = withWeight(PowerIcon, 'bold', 'Power');
+export const Pulse = withWeight(PulseIcon, 'duotone', 'Pulse');
+export const Database = withWeight(DatabaseIcon, 'duotone', 'Database');
+export const Siren = withWeight(SirenIcon, 'duotone', 'Siren');
+export const MenuIcon = withWeight(ListIcon, 'bold', 'List');

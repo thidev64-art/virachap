@@ -14,6 +14,7 @@ interface OutboxRow {
   user_id: string;
   event: NotificationEvent;
   transfer_id: string | null;
+  balance_tx_id: string | null;
   attempts: number;
   created_at: string | Date;
 }
@@ -47,7 +48,7 @@ export class Notifier {
           limit ${limit}
           for update skip locked
         )
-        returning id, user_id, event, transfer_id, attempts, created_at`);
+        returning id, user_id, event, transfer_id, balance_tx_id, attempts, created_at`);
       const rows = ((res as unknown as { rows?: OutboxRow[] }).rows ?? (res as unknown as OutboxRow[])) as OutboxRow[];
       for (const row of rows) {
         const r = await this.deliver(row);
@@ -71,7 +72,7 @@ export class Notifier {
       await this.finish(row.id, 'EXPIRED');
       return 'dropped';
     }
-    const content = await buildContent(this.db, row.event, row.transfer_id);
+    const content = await buildContent(this.db, row.event, row.transfer_id, row.balance_tx_id);
     if (!content) {
       await this.finish(row.id, 'NO_CONTENT');
       return 'dropped';

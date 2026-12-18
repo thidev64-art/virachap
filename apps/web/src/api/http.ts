@@ -20,6 +20,13 @@ import {
   type PublicRequest,
   type PayAttempt,
   type RecipientCheck,
+  type WalletOverview,
+  type WalletPreview,
+  type WalletRechargeResult,
+  type WalletRecipient,
+  type WalletTransferResult,
+  type WalletTx,
+  type WalletWithdrawResult,
 } from './types';
 
 export interface HttpApiOptions {
@@ -94,6 +101,13 @@ export function createHttpApi(baseUrl: string, opts: HttpApiOptions = {}): HttpA
   }
 
   async function request<T>(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+    const res = await requestRaw(method, path, body, headers);
+    if (res.status === 204) return undefined as T;
+    return absolutize((await res.json()) as T);
+  }
+
+  /** Requête authentifiée (refresh automatique) ; renvoie la réponse brute, déjà vérifiée (2xx). */
+  async function requestRaw(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<Response> {
     // Ne jamais partir avec un jeton en cours de remplacement.
     if (refreshing) await refreshing;
     const tokenUsed = accessToken;
@@ -121,8 +135,7 @@ export function createHttpApi(baseUrl: string, opts: HttpApiOptions = {}): HttpA
     }
 
     if (!res.ok) throw await toApiError(res);
-    if (res.status === 204) return undefined as T;
-    return absolutize((await res.json()) as T);
+    return res;
   }
 
   /** Les photos sont servies par l'API (« /v1/avatars/… ») : préfixer l'origine de l'API si elle est distincte. */
@@ -227,5 +240,27 @@ export function createHttpApi(baseUrl: string, opts: HttpApiOptions = {}): HttpA
       return request<MerchantQr>('GET', `/merchant/qr${qs ? `?${qs}` : ''}`);
     },
     merchantPay: (input, key) => request<Transfer>('POST', '/merchant/pay', input, { 'Idempotency-Key': key }),
+    features: () => request<{ internalBalance: boolean }>('GET', '/features'),
+    wallet: () => request<WalletOverview>('GET', '/wallet'),
+    walletTransactions(cursor, limit = 20) {
+      const q = new URLSearchParams({ limit: String(limit) });
+      if (cursor) q.set('cursor', cursor);
+      return request<Page<WalletTx>>('GET', `/wallet/transactions?${q}`);
+    },
+    walletTransaction: (id) => request<WalletTx>('GET', `/wallet/transactions/${encodeURIComponent(id)}`),
+    walletLookup: (query) => request<WalletRecipient>('GET', `/wallet/recipients/lookup?query=${encodeURIComponent(query)}`),
+    walletPreview(op, amount) {
+      const path = op === 'recharge' ? 'recharge' : op === 'internal' ? 'transfer' : 'withdraw';
+      return request<WalletPreview>('POST', `/wallet/${path}/preview`, { amount });
+    },
+    walletRecharge: (input, key) => request<WalletRechargeResult>('POST', '/wallet/recharge', input, { 'Idempotency-Key': key }),
+    walletTransfer: (input, key) => request<WalletTransferResult>('POST', '/wallet/transfer', input, { 'Idempotency-Key': key }),
+    walletWithdraw: (input, key) => request<WalletWithdrawResult>('POST', '/wallet/withdraw', input, { 'Idempotency-Key': key }),
+    adminRequest: <T,>(method: string, path: string, body?: unknown) => request<T>(method, '/admin' + path, body),
+    async adminDownload(path) {
+      const res = await requestRaw('GET', '/admin' + path);
+      const m = /filename="?([^";]+)"?/.exec(res.headers.get('content-disposition') ?? '');
+      return { blob: await res.blob(), filename: m?.[1] ?? null };
+    },
   };
 }
