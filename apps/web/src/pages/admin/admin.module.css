@@ -818,3 +818,23 @@ textarea.field { height: auto; min-height: 76px; padding: 10px 12px; resize: ver
 .backLink:hover { color: var(--c-text); }
 .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
 .promoCode { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: var(--fw-bold); font-size: var(--fs-md); letter-spacing: 0.04em; }
+
+/* ---- Retrait direct MoneyFusion ---- */
+.recap { padding: 14px 16px; border-radius: 18px; background: var(--a-card-2); border: 1px solid var(--a-line); }
+.recap .note { margin: 0; }
+.recapTotal { padding-top: 8px; border-top: 1px dashed var(--a-line); }
+.recapTotal dt, .recapTotal dd { color: var(--a-text); font-weight: var(--fw-bold); }
+.payoutExpense { display: grid; gap: 10px; padding: 4px 14px 12px; border-radius: 18px; background: var(--a-card-2); }
+.payoutExpense .switchRow { border-bottom: 0; padding-bottom: 4px; }
+.fieldError { margin: -4px 0 0; color: var(--c-danger); font-size: var(--fs-xs); }
+.badgeStack { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.rowMuted td { opacity: 0.6; }
+/* Segmenté pleine largeur (fenêtres) : items répartis, jamais de barre de défilement. */
+.seg { scrollbar-width: none; }
+.seg::-webkit-scrollbar { display: none; }
+.segBlock { display: flex; width: 100%; }
+.segBlock .segItem { flex: 1 1 0; min-width: 0; padding: 0 8px; }
+.nowrap { white-space: nowrap; }
+/* Fenêtres (Sheet) ouvertes depuis /admin : rendues hors du cadre, mêmes règles sans barre de défilement. */
+:global(body):has(.shell) * { scrollbar-width: none; }
+:global(body):has(.shell) *::-webkit-scrollbar { display: none; }

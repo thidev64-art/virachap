@@ -9,6 +9,12 @@ export const ACCOUNTS = {
   feeRevenue: 'revenue:fees',
   /** Ce que ViraChap doit à un utilisateur : son solde interne. */
   balance: (userId: string) => `liability:balance:${userId}`,
+  /** Versements /admin lancés et pas encore confirmés (réservés sur le bénéfice). */
+  adminPayoutsInFlight: 'treasury:admin_payouts',
+  /** Bénéfice versé au fondateur. */
+  founderDraws: 'equity:founder_draws',
+  /** Dépenses de l'appli payées directement depuis le compte MoneyFusion. */
+  appExpensePayouts: 'expense:app_payouts',
 } as const;
 
 export type LedgerKind = (typeof ledgerEntries.$inferInsert)['kind'];

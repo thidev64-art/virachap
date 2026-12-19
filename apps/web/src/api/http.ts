@@ -256,7 +256,7 @@ export function createHttpApi(baseUrl: string, opts: HttpApiOptions = {}): HttpA
     walletRecharge: (input, key) => request<WalletRechargeResult>('POST', '/wallet/recharge', input, { 'Idempotency-Key': key }),
     walletTransfer: (input, key) => request<WalletTransferResult>('POST', '/wallet/transfer', input, { 'Idempotency-Key': key }),
     walletWithdraw: (input, key) => request<WalletWithdrawResult>('POST', '/wallet/withdraw', input, { 'Idempotency-Key': key }),
-    adminRequest: <T,>(method: string, path: string, body?: unknown) => request<T>(method, '/admin' + path, body),
+    adminRequest: <T,>(method: string, path: string, body?: unknown, headers?: Record<string, string>) => request<T>(method, '/admin' + path, body, headers),
     async adminDownload(path) {
       const res = await requestRaw('GET', '/admin' + path);
       const m = /filename="?([^";]+)"?/.exec(res.headers.get('content-disposition') ?? '');

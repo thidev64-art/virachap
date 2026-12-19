@@ -390,7 +390,7 @@ export interface ApiClient {
   walletTransfer(input: { amount: number; recipient: string; pin: string; note?: string }, idempotencyKey: string): Promise<WalletTransferResult>;
   walletWithdraw(input: { amount: number; network: Network; msisdn: string; pin: string }, idempotencyKey: string): Promise<WalletWithdrawResult>;
   /** Tableau de bord /admin (réservé aux administrateurs : 403 ADMIN_ONLY sinon). Typé dans api/admin.ts. */
-  adminRequest<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T>;
+  adminRequest<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown, headers?: Record<string, string>): Promise<T>;
   /** Fichier renvoyé par une route /admin (export CSV). */
   adminDownload(path: string): Promise<{ blob: Blob; filename: string | null }>;
 }

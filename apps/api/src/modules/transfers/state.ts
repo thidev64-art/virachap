@@ -4,6 +4,7 @@ import { type TransferStatus, transferEvents, transfers } from '../../db/schema.
 import { enqueueForTransition } from '../notifications/outbox.js';
 import { onRequestTransition } from '../requests/service.js';
 import { onBalanceTransition } from '../balance/settle.js';
+import { onAdminPayoutTransition } from '../admin/payoutSettle.js';
 import { onPromoTransition } from '../control/promos.js';
 import { checkUserFailures } from '../control/fraud.js';
 
@@ -44,6 +45,7 @@ export async function transition(
   // Notifications push : écrites dans la même transaction, envoyées après validation.
   await onRequestTransition(tx, updated!);
   await onBalanceTransition(tx, updated!);
+  await onAdminPayoutTransition(tx, updated!);
   await enqueueForTransition(tx, updated!);
   await onPromoTransition(tx, t, updated!);
   // Radar (non bloquant) : échecs répétés d'un même compte.

@@ -79,6 +79,7 @@ const UNIFIED = sql`(
   from transfers t
   left join users pu on pu.id = t.user_id
   left join balance_transactions bt on bt.transfer_id = t.id
+  where t.type <> 'ADMIN_PAYOUT'
   union all
   select b.id::text, 'WALLET', 'INTERNAL_TRANSFER', b.status, b.status, b.reference,
          b.amount::float8, b.fee::float8, b.total_amount::float8, 0::float8,

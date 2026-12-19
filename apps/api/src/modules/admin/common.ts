@@ -52,6 +52,8 @@ export const AUDIT_ACTIONS = [
   'PROMO_CREATE',
   'PROMO_UPDATE',
   'PROMO_DELETE',
+  'ADMIN_PAYOUT_CREATE',
+  'ADMIN_PAYOUT_SYNC',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

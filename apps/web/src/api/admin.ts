@@ -41,9 +41,30 @@ export interface Overview {
   split: Array<{ date: string; revenueBridge: number; revenueWallet: number; volumeBridge: number; volumeWallet: number }>;
 }
 
+export type WithdrawalMode = 'DIRECT_PAYOUT' | 'MANUAL_RECORD';
+export type WithdrawalPurpose = 'PROFIT_PAYOUT' | 'APP_EXPENSE';
+export type WithdrawalStatus = 'PENDING' | 'COMPLETED' | 'FAILED';
+
 export interface FounderWithdrawal {
   id: string;
+  mode: WithdrawalMode;
+  purpose: WithdrawalPurpose;
+  status: WithdrawalStatus;
+  /** Montant net reçu par le destinataire. */
   amount: number;
+  /** Frais MoneyFusion (estimés tant que le versement n'a pas confirmé les frais réels). */
+  providerFee: number;
+  providerFeeEstimated: boolean;
+  /** amount + providerFee : ce qui sort du bénéfice. */
+  totalDeducted: number;
+  network: 'TMONEY' | 'FLOOZ' | null;
+  recipientPhone: string | null;
+  transferId: string | null;
+  externalProviderRef: string | null;
+  linkedExpenseId: string | null;
+  expenseName: string | null;
+  expenseCategory: ExpenseCategory | null;
+  completedAt: string | null;
   withdrawalDate: string;
   method: string;
   reference: string | null;
@@ -63,8 +84,37 @@ export interface Treasury {
   viraChapShare: number;
   inTransit: number;
   pendingTransfers: { count: number; total: number };
+  /** Versements directs lancés, pas encore confirmés (déjà réservés sur le bénéfice). */
+  payoutsPending: { count: number; total: number };
   ledger: { balanced: boolean; debits: number; credits: number; gap: number; balanceMismatches: number };
   withdrawals: FounderWithdrawal[];
+}
+
+/** Minimum accepté par MoneyFusion pour un versement. */
+export const MIN_PAYOUT = 200;
+
+export interface PayoutPreview {
+  amount: number;
+  providerFee: number;
+  providerFeeEstimated: boolean;
+  totalDeducted: number;
+  available: number;
+  availableAfter: number;
+  exceedsAvailable: boolean;
+  minAmount: number;
+}
+
+export interface PayoutInput {
+  purpose: WithdrawalPurpose;
+  network: 'TMONEY' | 'FLOOZ';
+  recipientPhone: string;
+  amount: number;
+  note?: string | null;
+  pin: string;
+  force?: boolean;
+  createExpense?: boolean;
+  expenseName?: string | null;
+  expenseCategory?: ExpenseCategory | null;
 }
 
 export const EXPENSE_CATEGORIES = ['INFRASTRUCTURE', 'DATABASE', 'DOMAIN', 'THIRD_PARTY_API', 'MARKETING', 'OTHER'] as const;
@@ -366,6 +416,10 @@ export const adminApi = {
   treasury: () => api.adminRequest<Treasury>('GET', '/treasury'),
   addWithdrawal: (input: { amount: number; method: string; withdrawalDate?: string; reference?: string | null; note?: string | null; force?: boolean }) =>
     api.adminRequest<{ withdrawal: FounderWithdrawal }>('POST', '/treasury/withdrawals', input),
+  payoutPreview: (amount: number) => api.adminRequest<PayoutPreview>('POST', '/treasury/payout/preview', { amount }),
+  payout: (input: PayoutInput, idempotencyKey: string) =>
+    api.adminRequest<{ withdrawal: FounderWithdrawal; replayed: boolean }>('POST', '/treasury/payout', input, { 'Idempotency-Key': idempotencyKey }),
+  syncPayout: (id: string) => api.adminRequest<{ withdrawal: FounderWithdrawal; statusBefore: WithdrawalStatus; checked: number }>('POST', `/treasury/payout/${enc(id)}/sync`, {}),
   deleteWithdrawal: (id: string) => api.adminRequest<{ ok: true }>('DELETE', `/treasury/withdrawals/${enc(id)}`),
   expenses: () => api.adminRequest<ExpensesReport>('GET', '/expenses'),
   addExpense: (input: ExpenseInput) => api.adminRequest<{ expense: Expense }>('POST', '/expenses', input),

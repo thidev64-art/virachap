@@ -8,7 +8,7 @@
  */
 import { and, eq, lt, sql } from 'drizzle-orm';
 import type { Executor } from '../../db/index.js';
-import { balances, founderWithdrawals, operatingExpenses, users } from '../../db/schema.js';
+import { balances, operatingExpenses, users } from '../../db/schema.js';
 import { ACCOUNTS } from '../transfers/ledger.js';
 import { lastDays, num, rows, startOfNextUtcMonth, startOfUtcMonth } from './common.js';
 
@@ -59,7 +59,7 @@ export async function computeRevenue(db: Executor, from: Date | null, to: Date):
     sql`select t.type as type, (o.kind = 'REFUND' or t.status in ('FAILED', 'REFUNDING', 'REFUNDED')) as loss,
                ${dayOf('o.updated_at')} as day, sum(o.provider_fee)::float8 as amt, bool_or(coalesce(o.provider_fee_estimated, true)) as estimated
         from provider_operations o join transfers t on t.id = o.transfer_id
-        where o.status = 'SUCCEEDED' and o.provider_fee is not null and ${range(sql.raw('o.updated_at'), from, to)}
+        where o.status = 'SUCCEEDED' and o.provider_fee is not null and t.type <> 'ADMIN_PAYOUT' and ${range(sql.raw('o.updated_at'), from, to)}
         group by 1, 2, 3`,
   );
   const bySource = Object.fromEntries(REVENUE_SOURCES.map((s) => [s, zero()])) as Record<RevenueSource, RevenueLine>;
@@ -205,6 +205,29 @@ export async function renewalAlerts(db: Executor, now = new Date()) {
     }));
 }
 
+/**
+ * Ce qui est déjà sorti (ou réservé) du bénéfice : total déduit (montant + frais MoneyFusion) des retraits
+ * non échoués. Un versement direct PENDING réserve déjà sa part ; FAILED la libère.
+ */
+export async function withdrawnTotals(db: Executor) {
+  const [r] = await rows<{ v: number; n: number; pending: number; pending_n: number }>(
+    db,
+    sql`select coalesce(sum(total_deducted) filter (where status <> 'FAILED'), 0)::float8 as v,
+               (count(*) filter (where status <> 'FAILED'))::float8 as n,
+               coalesce(sum(total_deducted) filter (where status = 'PENDING'), 0)::float8 as pending,
+               (count(*) filter (where status = 'PENDING'))::float8 as pending_n
+        from founder_withdrawals`,
+  );
+  return { withdrawn: num(r?.v), count: num(r?.n), pending: num(r?.pending), pendingCount: num(r?.pending_n) };
+}
+
+/** Bénéfice net disponible = revenus nets cumulés − retraits (réservés ou faits). */
+export async function availableProfit(db: Executor, now = new Date()) {
+  const net = (await computeRevenue(db, null, now)).total.net;
+  const w = await withdrawnTotals(db);
+  return { netRevenue: net, withdrawn: w.withdrawn, available: net - w.withdrawn };
+}
+
 /** Contrôle de partie double : débits = crédits, et chaque solde = son compte au grand livre. */
 export async function ledgerCheck(db: Executor) {
   const [t] = await rows<{ debits: number; credits: number }>(
@@ -236,7 +259,7 @@ export async function ledgerCheck(db: Executor) {
 export async function computeTreasury(db: Executor, now = new Date()) {
   const [cf] = await db.select({ v: sql<number>`coalesce(sum(${balances.balance}), 0)::float8` }).from(balances);
   const revenue = await computeRevenue(db, null, now);
-  const [fw] = await db.select({ v: sql<number>`coalesce(sum(${founderWithdrawals.amount}), 0)::float8`, n: sql<number>`count(*)::float8` }).from(founderWithdrawals);
+  const fw = await withdrawnTotals(db);
   const [transit] = await rows<{ v: number }>(
     db,
     sql`select coalesce(sum(case when direction = 'CREDIT' then amount else -amount end), 0)::float8 as v
@@ -245,18 +268,20 @@ export async function computeTreasury(db: Executor, now = new Date()) {
   const [pending] = await rows<{ n: number; total: number }>(
     db,
     sql`select count(*)::float8 as n, coalesce(sum(total), 0)::float8 as total from transfers
-        where status in ('PENDING_COLLECTION', 'COLLECTED', 'PAYOUT_PENDING', 'REFUNDING')`,
+        where status in ('PENDING_COLLECTION', 'COLLECTED', 'PAYOUT_PENDING', 'REFUNDING') and type <> 'ADMIN_PAYOUT'`,
   );
   const clientFunds = num(cf?.v);
   const netRevenue = revenue.total.net;
-  const withdrawn = num(fw?.v);
+  const withdrawn = fw.withdrawn;
   const available = netRevenue - withdrawn;
   return {
     clientFunds,
     netRevenue,
     providerFeesEstimated: revenue.providerFeesEstimated,
     founderWithdrawn: withdrawn,
-    founderWithdrawalsCount: num(fw?.n),
+    founderWithdrawalsCount: fw.count,
+    /** Versements directs lancés, pas encore confirmés par MoneyFusion (déjà réservés). */
+    payoutsPending: { count: fw.pendingCount, total: fw.pending },
     available,
     viraChapShare: clientFunds + available,
     /** Argent de clients encaissé mais pas encore versé ni remboursé (transferts en cours). */

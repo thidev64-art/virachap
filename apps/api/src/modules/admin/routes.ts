@@ -7,7 +7,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AppContext } from '../../context.js';
 import { adminAuditLogs, balances, BILLING_CYCLES, EXPENSE_CATEGORIES, founderWithdrawals, operatingExpenses, users } from '../../db/schema.js';
-import { AppError, badRequest, notFound } from '../../lib/errors.js';
+import { AppError, badRequest, conflict, notFound } from '../../lib/errors.js';
 import { parse } from '../../lib/validation.js';
 import { requireUser } from '../auth/routes.js';
 import { lockBalances } from '../balance/settle.js';
@@ -18,13 +18,16 @@ import {
   computeBurnRate,
   computeMonthPnl,
   computeRevenue,
+  availableProfit,
   computeTreasury,
   dailySeries,
   dailySplit,
   renewalAlerts,
   userCounts,
 } from './finance.js';
+import { createPayout, payoutSchema, previewPayout, previewSchema, syncPayout, withdrawalView } from './payouts.js';
 import { systemReport } from './system.js';
+import { idempotencyKeyOf } from '../transfers/routes.js';
 
 const MAX_MONEY = 10_000_000_000;
 const idParam = z.object({ id: z.string().uuid() });
@@ -56,18 +59,6 @@ const expenseView = (e: ExpenseRow) => ({
   updatedAt: e.updatedAt.toISOString(),
 });
 
-type WithdrawalRow = typeof founderWithdrawals.$inferSelect;
-const withdrawalView = (w: WithdrawalRow) => ({
-  id: w.id,
-  amount: w.amount,
-  withdrawalDate: w.withdrawalDate.toISOString(),
-  method: w.method,
-  reference: w.reference,
-  note: w.note,
-  forced: w.forced,
-  createdBy: w.createdBy,
-  createdAt: w.createdAt.toISOString(),
-});
 
 const txFilterSchema = z.object({
   type: z.enum(TX_TYPES).optional(),
@@ -147,16 +138,25 @@ export async function adminRoutes(app: FastifyInstance, { ctx }: { ctx: AppConte
     const row = await db.transaction(async (tx) => {
       // Deux retraits simultanés ne peuvent pas dépasser ensemble le bénéfice disponible.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('virachap:founder_withdrawals'))`);
-      const net = (await computeRevenue(tx, null, new Date())).total.net;
-      const [w] = await tx.select({ v: sql<number>`coalesce(sum(${founderWithdrawals.amount}), 0)::float8` }).from(founderWithdrawals);
-      const available = net - num(w?.v);
+      const { available } = await availableProfit(tx);
       const exceeds = body.amount > available;
       if (exceeds && !body.force) {
         throw new AppError(409, 'EXCEEDS_AVAILABLE', `Le retrait dépasse le bénéfice disponible (${available} FCFA)`, { available, amount: body.amount });
       }
       const [created] = await tx
         .insert(founderWithdrawals)
-        .values({ amount: body.amount, withdrawalDate, method: body.method, reference: body.reference, note: body.note, forced: exceeds, createdBy: adminId })
+        .values({
+          mode: 'MANUAL_RECORD',
+          status: 'COMPLETED',
+          amount: body.amount,
+          totalDeducted: body.amount,
+          withdrawalDate,
+          method: body.method,
+          reference: body.reference,
+          note: body.note,
+          forced: exceeds,
+          createdBy: adminId,
+        })
         .returning();
       await audit(tx, adminId, 'FOUNDER_WITHDRAWAL_CREATE', {
         withdrawalId: created!.id,
@@ -177,11 +177,36 @@ export async function adminRoutes(app: FastifyInstance, { ctx }: { ctx: AppConte
     const adminId = requireUser(req);
     const { id } = parse(idParam, req.params);
     await db.transaction(async (tx) => {
+      const [existing] = await tx.select().from(founderWithdrawals).where(eq(founderWithdrawals.id, id)).for('update');
+      if (!existing) throw notFound('WITHDRAWAL_NOT_FOUND', 'Retrait introuvable');
+      // Un versement réel a fait sortir de l'argent : il reste dans l'historique, seul un enregistrement manuel s'efface.
+      if (existing.mode === 'DIRECT_PAYOUT') throw conflict('DIRECT_PAYOUT_NOT_DELETABLE', 'Un versement MoneyFusion ne peut pas être supprimé');
       const [w] = await tx.delete(founderWithdrawals).where(eq(founderWithdrawals.id, id)).returning();
-      if (!w) throw notFound('WITHDRAWAL_NOT_FOUND', 'Retrait introuvable');
-      await audit(tx, adminId, 'FOUNDER_WITHDRAWAL_DELETE', { withdrawal: withdrawalView(w) });
+      await audit(tx, adminId, 'FOUNDER_WITHDRAWAL_DELETE', { withdrawal: withdrawalView(w!) });
     });
     return { ok: true };
+  });
+
+  // ---- Retraits réels (versement MoneyFusion) ----
+  app.post('/treasury/payout/preview', async (req) => {
+    const { amount } = parse(previewSchema, req.body);
+    return previewPayout(ctx, amount);
+  });
+
+  app.post('/treasury/payout', async (req, reply) => {
+    const adminId = requireUser(req);
+    const key = idempotencyKeyOf(req);
+    const body = parse(payoutSchema, req.body);
+    const r = await createPayout(ctx, adminId, key, body);
+    reply.code(r.created ? 201 : 200);
+    return { withdrawal: withdrawalView(r.row), replayed: !r.created };
+  });
+
+  app.post('/treasury/payout/:id/sync', async (req) => {
+    const adminId = requireUser(req);
+    const { id } = parse(idParam, req.params);
+    const r = await syncPayout(ctx, adminId, id);
+    return { withdrawal: withdrawalView(r.withdrawal), statusBefore: r.statusBefore, checked: r.checked };
   });
 
   // ---- Module 3 : coûts d'exploitation & rentabilité ----

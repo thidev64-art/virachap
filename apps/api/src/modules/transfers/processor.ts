@@ -18,6 +18,7 @@ import { type LegKind, providerOperations, transfers } from '../../db/schema.js'
 import type { ProviderRouter } from '../../providers/router.js';
 import { type PaymentProvider, ProviderError, type ProviderOpStatus, ProviderTemporarilyDown } from '../../providers/types.js';
 import { creditRecharge, refundWithdrawal } from '../balance/settle.js';
+import { releaseAdminPayout } from '../admin/payoutSettle.js';
 import { estimateProviderFee } from '../../config/fees.js';
 import { ACCOUNTS, postJournal } from './ledger.js';
 import { note, type TransferRow, transition } from './state.js';
@@ -201,6 +202,11 @@ export class TransferProcessor {
         const r = await transition(tx, t, 'REFUNDING', 'Retrait impossible sur tous les agrégateurs : solde recrédité', { failureReason: 'PAYOUT_FAILED' });
         await refundWithdrawal(tx, r);
         await transition(tx, r, 'REFUNDED', `Solde ViraChap recrédité de ${t.total} FCFA`);
+      } else if (kind === 'PAYOUT' && t.type === 'ADMIN_PAYOUT') {
+        // Versement /admin : personne à rembourser, la réservation revient au bénéfice disponible.
+        const r = await transition(tx, t, 'REFUNDING', 'Versement impossible sur tous les agrégateurs : réservation libérée', { failureReason: 'PAYOUT_FAILED' });
+        await releaseAdminPayout(tx, r);
+        await transition(tx, r, 'REFUNDED', `${t.receive} FCFA rendus au bénéfice disponible`);
       } else if (kind === 'PAYOUT') {
         await transition(tx, t, 'REFUNDING', 'Paiement impossible sur tous les agrégateurs : remboursement', { failureReason: 'PAYOUT_FAILED' });
         next = 'REFUND';
@@ -276,7 +282,9 @@ export class TransferProcessor {
           break;
         case 'PAYOUT':
           if (status === 'SUCCEEDED') {
-            await postJournal(tx, { transferId: t.id, kind: 'PAYOUT', debit: ACCOUNTS.customerFunds, credit: clearing, amount: t.receive, operationId: leg.id });
+            // Versement /admin : l'argent sort des versements réservés, pas de l'argent des clients.
+            const payFrom = t.type === 'ADMIN_PAYOUT' ? ACCOUNTS.adminPayoutsInFlight : ACCOUNTS.customerFunds;
+            await postJournal(tx, { transferId: t.id, kind: 'PAYOUT', debit: payFrom, credit: clearing, amount: t.receive, operationId: leg.id });
             await postJournal(tx, { transferId: t.id, kind: 'FEE', debit: ACCOUNTS.customerFunds, credit: ACCOUNTS.feeRevenue, amount: t.fee, operationId: leg.id });
             if (t.status === 'PAYOUT_PENDING') await transition(tx, t, 'COMPLETED', `Destinataire payé (${leg.provider})`, { data: { provider: leg.provider } });
             else await note(tx, t, 'Paiement confirmé dans un état inattendu', { legId });

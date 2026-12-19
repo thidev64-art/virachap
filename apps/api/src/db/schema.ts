@@ -116,8 +116,11 @@ export const merchantQrNonces = pgTable('merchant_qr_nonces', {
   usedAt: ts('used_at').notNull().defaultNow(),
 });
 
-/** RECHARGE : encaissement crédité sur le solde ViraChap. WITHDRAWAL : solde ViraChap versé sur T-Money / Flooz. */
-export const TRANSFER_TYPES = ['P2P', 'MERCHANT', 'REQUEST', 'RECHARGE', 'WITHDRAWAL'] as const;
+/**
+ * RECHARGE : encaissement crédité sur le solde ViraChap. WITHDRAWAL : solde ViraChap versé sur T-Money / Flooz.
+ * ADMIN_PAYOUT : versement réel décidé depuis /admin (bénéfice du fondateur ou dépense de l'appli), sans client.
+ */
+export const TRANSFER_TYPES = ['P2P', 'MERCHANT', 'REQUEST', 'RECHARGE', 'WITHDRAWAL', 'ADMIN_PAYOUT'] as const;
 
 export const quotes = pgTable('quotes', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -264,6 +267,9 @@ export const LEDGER_KINDS = [
   'WALLET_REFUND',
   'INTERNAL_TRANSFER',
   'INTERNAL_FEE',
+  // Versements réels depuis /admin : réservation à la création, libération si le versement échoue.
+  'ADMIN_PAYOUT_RESERVE',
+  'ADMIN_PAYOUT_RELEASE',
 ] as const;
 
 /**
@@ -475,12 +481,40 @@ export const balanceTransactions = pgTable(
   ],
 );
 
-/** Retraits du fondateur : la part de ViraChap sortie du compte MoneyFusion partagé. */
+export const WITHDRAWAL_MODES = ['DIRECT_PAYOUT', 'MANUAL_RECORD'] as const;
+export const WITHDRAWAL_PURPOSES = ['PROFIT_PAYOUT', 'APP_EXPENSE'] as const;
+export const WITHDRAWAL_STATUSES = ['PENDING', 'COMPLETED', 'FAILED'] as const;
+
+/**
+ * Retraits du fondateur : la part de ViraChap sortie du compte MoneyFusion partagé.
+ * MANUAL_RECORD : retrait fait hors appli, simplement enregistré. DIRECT_PAYOUT : versement MoneyFusion lancé
+ * depuis /admin (transfert ADMIN_PAYOUT lié). Un retrait non FAILED réserve total_deducted sur le bénéfice disponible.
+ */
 export const founderWithdrawals = pgTable(
   'founder_withdrawals',
   {
     id: uuid('id').primaryKey().defaultRandom(),
+    mode: text('mode', { enum: WITHDRAWAL_MODES }).notNull().default('MANUAL_RECORD'),
+    purpose: text('purpose', { enum: WITHDRAWAL_PURPOSES }).notNull().default('PROFIT_PAYOUT'),
+    status: text('status', { enum: WITHDRAWAL_STATUSES }).notNull().default('COMPLETED'),
+    /** Montant net reçu par le destinataire. */
     amount: money('amount').notNull(),
+    /** Frais MoneyFusion : réels s'ils sont connus, sinon estimés (versement 2,5 %). 0 pour un enregistrement manuel. */
+    providerFee: money('provider_fee').notNull().default(0),
+    providerFeeEstimated: boolean('provider_fee_estimated').notNull().default(false),
+    /** amount + provider_fee : ce qui sort réellement du bénéfice disponible. */
+    totalDeducted: money('total_deducted').notNull(),
+    network: text('network', { enum: ['TMONEY', 'FLOOZ'] }),
+    recipientPhone: text('recipient_phone'),
+    transferId: uuid('transfer_id').references(() => transfers.id),
+    externalProviderRef: text('external_provider_ref'),
+    idempotencyKey: text('idempotency_key'),
+    requestHash: text('request_hash'),
+    /** Dépense à créer dans les coûts d'exploitation quand le versement réussit (APP_EXPENSE). */
+    expenseName: text('expense_name'),
+    expenseCategory: text('expense_category', { enum: ['INFRASTRUCTURE', 'DATABASE', 'DOMAIN', 'THIRD_PARTY_API', 'MARKETING', 'OTHER'] }),
+    linkedExpenseId: uuid('linked_expense_id'),
+    completedAt: ts('completed_at'),
     withdrawalDate: ts('withdrawal_date').notNull(),
     method: text('method').notNull(),
     reference: text('reference'),
@@ -490,7 +524,13 @@ export const founderWithdrawals = pgTable(
     createdBy: uuid('created_by').notNull().references(() => users.id),
     createdAt: createdAt(),
   },
-  (t) => [check('founder_withdrawals_amount_ck', sql`${t.amount} > 0`), index('founder_withdrawals_date_idx').on(t.withdrawalDate)],
+  (t) => [
+    check('founder_withdrawals_amount_ck', sql`${t.amount} > 0`),
+    check('founder_withdrawals_total_ck', sql`${t.providerFee} >= 0 and ${t.totalDeducted} = ${t.amount} + ${t.providerFee}`),
+    index('founder_withdrawals_date_idx').on(t.withdrawalDate),
+    uniqueIndex('founder_withdrawals_idempotency_uq').on(t.idempotencyKey),
+    uniqueIndex('founder_withdrawals_transfer_uq').on(t.transferId),
+  ],
 );
 
 export const EXPENSE_CATEGORIES = ['INFRASTRUCTURE', 'DATABASE', 'DOMAIN', 'THIRD_PARTY_API', 'MARKETING', 'OTHER'] as const;
