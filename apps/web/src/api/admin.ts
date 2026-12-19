@@ -2,7 +2,7 @@
 import { api } from './index';
 
 export type Period = 'today' | '7d' | '30d' | 'month' | 'all';
-export type RevenueSource = 'bridge' | 'recharge' | 'internal' | 'withdrawal';
+export type RevenueSource = 'bridge' | 'recharge' | 'internal' | 'withdrawal' | 'merchantQr';
 export type AdminTxType = 'P2P' | 'MERCHANT' | 'REQUEST' | 'RECHARGE' | 'WITHDRAWAL' | 'INTERNAL_TRANSFER';
 export type AdminTxStatus = 'COMPLETED' | 'PENDING' | 'FAILED';
 
@@ -172,6 +172,25 @@ export interface SystemReport {
   payments: { stuckAfterMinutes: number; stuck: number; stuckByStatus: Record<string, number>; failedLast24h: number; needsReview: number; notificationsQueued: number };
 }
 
+export interface SmsPeriod {
+  sent: number;
+  failed: number;
+  pending: number;
+  cost: number;
+  successRate: number | null;
+}
+
+export interface SmsReport {
+  provider: string;
+  live: boolean;
+  costPerSms: number;
+  today: SmsPeriod;
+  month: SmsPeriod;
+  failureStreak: number;
+  alertThreshold: number;
+  recent: Array<{ id: string; phone: string; provider: string; purpose: string; status: 'PENDING' | 'SENT' | 'FAILED'; errorCode: string | null; providerMessageId: string | null; costFcfa: number; createdAt: string }>;
+}
+
 export interface AdminUser {
   id: string;
   phone: string;
@@ -226,7 +245,7 @@ export interface AuditLog {
 
 // ---- Centre de contrôle ----
 
-export type SwitchKey = 'maintenance' | 'tmoney' | 'flooz' | 'bridge' | 'recharge' | 'internal' | 'withdrawal';
+export type SwitchKey = 'maintenance' | 'tmoney' | 'flooz' | 'bridge' | 'recharge' | 'internal' | 'withdrawal' | 'wallet' | 'merchantQr';
 export interface SwitchState {
   enabled: boolean;
   message: string;
@@ -245,7 +264,7 @@ export interface ControlsReport {
   changes?: Record<string, { from: unknown; to: unknown }>;
 }
 
-export type FeeOp = 'bridge' | 'recharge' | 'internal' | 'withdrawal';
+export type FeeOp = 'bridge' | 'recharge' | 'internal' | 'withdrawal' | 'merchantQr';
 export interface FeeSetting {
   bps: number;
   fixedFee: number;
@@ -426,6 +445,7 @@ export const adminApi = {
   updateExpense: (id: string, input: Partial<ExpenseInput>) => api.adminRequest<{ expense: Expense }>('PATCH', `/expenses/${enc(id)}`, input),
   deleteExpense: (id: string) => api.adminRequest<{ ok: true }>('DELETE', `/expenses/${enc(id)}`),
   system: () => api.adminRequest<SystemReport>('GET', '/system'),
+  sms: () => api.adminRequest<SmsReport>('GET', '/system/sms'),
   users: (q: string, page: number, limit = 25) =>
     api.adminRequest<{ users: AdminUser[]; total: number; page: number; limit: number }>('GET', `/users${qs({ q, page, limit })}`),
   setUserStatus: (id: string, status: 'active' | 'frozen', reason?: string) =>
@@ -465,6 +485,7 @@ export const SOURCE_LABEL: Record<RevenueSource, string> = {
   recharge: 'Recharges',
   internal: 'Transferts internes',
   withdrawal: 'Retraits',
+  merchantQr: 'Paiement QR',
 };
 
 export const TX_TYPE_LABEL: Record<AdminTxType, string> = {
@@ -516,13 +537,15 @@ export const SWITCH_LABEL: Record<SwitchKey, { title: string; hint: string }> = 
   maintenance: { title: 'Mode maintenance', hint: 'Bloque toutes les nouvelles opérations. Connexion et /admin restent accessibles.' },
   tmoney: { title: 'T-Money (Mixx by Yas)', hint: 'Encaissements et versements T-Money.' },
   flooz: { title: 'Flooz (Moov Africa)', hint: 'Encaissements et versements Flooz.' },
-  bridge: { title: 'Pont Direct', hint: 'Transferts entre opérateurs, paiements marchands, liens « Payez-moi ».' },
+  bridge: { title: 'Pont Direct', hint: 'Transferts entre opérateurs et liens « Payez-moi ».' },
+  merchantQr: { title: 'Paiement QR', hint: 'Paiement d’un marchand en scannant son QR code.' },
+  wallet: { title: 'Portefeuille Interne (Solde ViraChap)', hint: 'Coupé : la carte ViraChap, la recharge, les envois internes et les retraits disparaissent de l’appli. Les soldes ne sont jamais modifiés.' },
   recharge: { title: 'Recharge du solde', hint: 'Mobile Money → solde ViraChap.' },
   internal: { title: 'Envois internes', hint: 'Entre comptes ViraChap, instantanés.' },
   withdrawal: { title: 'Retraits', hint: 'Solde ViraChap → Mobile Money.' },
 };
 
-export const FEE_OP_LABEL: Record<FeeOp, string> = { bridge: 'Pont Direct', recharge: 'Recharge', internal: 'Envoi interne', withdrawal: 'Retrait' };
+export const FEE_OP_LABEL: Record<FeeOp, string> = { bridge: 'Pont Direct', merchantQr: 'Paiement QR', recharge: 'Recharge', internal: 'Envoi interne', withdrawal: 'Retrait' };
 export const SEVERITY_LABEL: Record<Severity, string> = { INFO: 'Info', WARNING: 'Attention', CRITICAL: 'Critique' };
 export const ANNOUNCEMENT_TYPE_LABEL: Record<AnnouncementType, string> = { INFO: 'Information', WARNING: 'Avertissement', PROMO: 'Promotion' };
 export const PROMO_STATE_LABEL: Record<Promo['state'], string> = { ACTIVE: 'Actif', INACTIVE: 'Désactivé', EXPIRED: 'Expiré', EXHAUSTED: 'Épuisé' };

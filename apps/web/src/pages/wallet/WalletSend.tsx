@@ -6,6 +6,7 @@ import { Page } from '../../app/Page';
 import { Avatar, Button, Input, Skeleton, useToast } from '../../design-system';
 import { formatAmount } from '../../lib/format';
 import { useDebounced } from '../../lib/hooks';
+import { feeLabel, usePricing } from '../../state/platform';
 import { useWallet } from './useWallet';
 import { WalletAmount } from './WalletAmount';
 import s from '../send/send.module.css';
@@ -15,6 +16,7 @@ type Found = { query: string; user: PublicProfile; phone: string };
 
 /** Envoyer depuis le solde vers un autre compte ViraChap (numéro ou pseudo) : instantané, 1 %. */
 export function WalletSend() {
+  const pricing = usePricing();
   const navigate = useNavigate();
   const toast = useToast();
   const wallet = useWallet();
@@ -106,7 +108,7 @@ export function WalletSend() {
         <Zap aria-hidden />
         <p>
           <b>Vers un compte ViraChap</b>
-          <span>Instantané • 1 % de frais (minimum 25 FCFA), payé depuis votre solde.</span>
+          <span>Instantané • {feeLabel(pricing.fees.internal, { withMin: true })} de frais, payé depuis votre solde.</span>
         </p>
       </div>
 

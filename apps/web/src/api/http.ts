@@ -2,6 +2,9 @@ import { ACCESS_TOKEN_CODES, messageForCode } from './errors';
 import {
   ApiError,
   type ApiClient,
+  type Announcement,
+  type PlatformStatus,
+  type Pricing,
   type Contact,
   type Favorite,
   type PublicProfile,
@@ -241,6 +244,9 @@ export function createHttpApi(baseUrl: string, opts: HttpApiOptions = {}): HttpA
     },
     merchantPay: (input, key) => request<Transfer>('POST', '/merchant/pay', input, { 'Idempotency-Key': key }),
     features: () => request<{ internalBalance: boolean }>('GET', '/features'),
+    platformStatus: () => request<PlatformStatus>('GET', '/status'),
+    pricing: () => request<Pricing>('GET', '/pricing'),
+    activeAnnouncements: () => request<{ items: Announcement[] }>('GET', '/announcements/active'),
     wallet: () => request<WalletOverview>('GET', '/wallet'),
     walletTransactions(cursor, limit = 20) {
       const q = new URLSearchParams({ limit: String(limit) });

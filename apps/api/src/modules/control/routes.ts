@@ -45,13 +45,15 @@ const controlsPatch = z
     recharge: switchPatch.optional(),
     internal: switchPatch.optional(),
     withdrawal: switchPatch.optional(),
+    wallet: switchPatch.optional(),
+    merchantQr: switchPatch.optional(),
   })
   .strict();
 
 const feePatch = z.object({ bps: z.number().optional(), fixedFee: z.number().optional(), minFee: z.number().optional() }).strict();
 const settingsPatch = z
   .object({
-    fees: z.object({ bridge: feePatch.optional(), recharge: feePatch.optional(), internal: feePatch.optional(), withdrawal: feePatch.optional() }).strict().optional(),
+    fees: z.object({ bridge: feePatch.optional(), recharge: feePatch.optional(), internal: feePatch.optional(), withdrawal: feePatch.optional(), merchantQr: feePatch.optional() }).strict().optional(),
     limits: z.object(limitsShape).partial().strict().optional(),
     confirmBelowCost: z.boolean().optional(),
   })
@@ -116,8 +118,11 @@ export async function controlAdminRoutes(app: FastifyInstance, { ctx }: { ctx: A
     const current = await ctx.settings.get();
     const next = mergeValidated(controlsSchema, current.controls, patch, 'Interrupteurs');
     const changes = diff(current.controls, next);
+    // Portefeuille jamais réglé et absent du PATCH : il continue de suivre ENABLE_INTERNAL_BALANCE.
+    const { wallet: _wallet, ...withoutWallet } = next;
+    const stored = current.walletSwitchSet || patch.wallet ? next : withoutWallet;
     await ctx.db.transaction(async (tx) => {
-      await saveSetting(tx, 'controls', next, adminId);
+      await saveSetting(tx, 'controls', stored, adminId);
       await audit(tx, adminId, 'CONTROLS_UPDATE', { changes });
     });
     ctx.settings.invalidate();

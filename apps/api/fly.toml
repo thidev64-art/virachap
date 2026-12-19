@@ -1,0 +1,52 @@
+# ViraChap API sur Fly.io. Déployer depuis la RACINE du dépôt (contexte Docker = monorepo) :
+#   fly deploy . --config apps/api/fly.toml --dockerfile apps/api/Dockerfile
+# Secrets : voir DEPLOY.md (`fly secrets set …`). Rien de secret dans ce fichier.
+
+app = "virachap-api"          # ← nom choisi à `fly apps create` (reporter aussi dans apps/web/vercel.json)
+primary_region = "cdg"        # Paris : proche de l'Afrique de l'Ouest et de Supabase (eu-west-3 / eu-central-1)
+kill_signal = "SIGTERM"
+kill_timeout = "30s"
+
+[deploy]
+  # Migrations Drizzle (0000 → dernière) sur PostgreSQL, une seule fois, AVANT la mise en ligne.
+  # Échec = déploiement annulé, l'ancienne version reste en ligne.
+  release_command = "node dist/migrate.js"
+  strategy = "rolling"
+
+[env]
+  NODE_ENV = "production"
+  HOST = "0.0.0.0"
+  PORT = "3000"
+  # Requêtes clientes : navigateur → Vercel (réécriture /v1) → proxy Fly → API. 2 relais de confiance.
+  TRUST_PROXY = "2"
+  COOKIE_SECURE = "true"
+  RATE_LIMIT_ENABLED = "true"
+  SMS_PROVIDER = "smspro"
+  PROVIDERS = "moneyfusion"
+  # Sorties en IPv4 : MoneyFusion n'accepte que les IP déclarées (IP fixe : `fly ips allocate-egress`).
+  NODE_OPTIONS = "--dns-result-order=ipv4first"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  # Tâches de fond (réconciliation MoneyFusion, notifications push, radar d'alertes) dans le processus :
+  # la machine ne doit jamais s'arrêter.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    grace_period = "30s"
+    interval = "15s"
+    timeout = "5s"
+    method = "GET"
+    path = "/v1/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

@@ -54,7 +54,7 @@ export async function systemReport(ctx: AppContext) {
       platform: process.platform,
     },
     config: {
-      internalBalance: ctx.env.ENABLE_INTERNAL_BALANCE,
+      internalBalance: (await ctx.settings.get()).controls.wallet.enabled,
       providers: ctx.env.PROVIDERS,
       fees: {
         bridge: feeSummary(FEES_CONFIG.bridge),

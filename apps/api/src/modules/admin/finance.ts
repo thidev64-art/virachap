@@ -12,7 +12,7 @@ import { balances, operatingExpenses, users } from '../../db/schema.js';
 import { ACCOUNTS } from '../transfers/ledger.js';
 import { lastDays, num, rows, startOfNextUtcMonth, startOfUtcMonth } from './common.js';
 
-export const REVENUE_SOURCES = ['bridge', 'recharge', 'internal', 'withdrawal'] as const;
+export const REVENUE_SOURCES = ['bridge', 'recharge', 'internal', 'withdrawal', 'merchantQr'] as const;
 export type RevenueSource = (typeof REVENUE_SOURCES)[number];
 
 export interface RevenueLine {
@@ -28,7 +28,17 @@ export interface RevenueLine {
 const zero = (): RevenueLine => ({ gross: 0, providerCosts: 0, refundLosses: 0, net: 0 });
 
 const sourceOf = (type: string | null): RevenueSource =>
-  type === 'RECHARGE' ? 'recharge' : type === 'WITHDRAWAL' ? 'withdrawal' : type === null || type === 'INTERNAL' ? 'internal' : 'bridge';
+  type === 'RECHARGE'
+    ? 'recharge'
+    : type === 'WITHDRAWAL'
+      ? 'withdrawal'
+      : type === null || type === 'INTERNAL'
+        ? 'internal'
+        : type === 'MERCHANT'
+          ? 'merchantQr'
+          : 'bridge';
+/** Opérations qui passent par le pont (encaissement + versement) : P2P, Payez-moi et paiement QR. */
+const viaBridge = (s: RevenueSource) => s === 'bridge' || s === 'merchantQr';
 
 const range = (col: ReturnType<typeof sql.raw>, from: Date | null, to: Date) =>
   from ? sql`${col} >= ${from.toISOString()}::timestamptz and ${col} < ${to.toISOString()}::timestamptz` : sql`${col} < ${to.toISOString()}::timestamptz`;
@@ -70,7 +80,7 @@ export async function computeRevenue(db: Executor, from: Date | null, to: Date):
     const v = num(r.amt);
     bySource[sourceOf(r.type)].gross += v;
     byDay[r.day] = (byDay[r.day] ?? 0) + v;
-    if (sourceOf(r.type) === 'bridge') bridgeByDay[r.day] = (bridgeByDay[r.day] ?? 0) + v;
+    if (viaBridge(sourceOf(r.type))) bridgeByDay[r.day] = (bridgeByDay[r.day] ?? 0) + v;
   }
   for (const r of costs) {
     const v = num(r.amt);
@@ -78,7 +88,7 @@ export async function computeRevenue(db: Executor, from: Date | null, to: Date):
     if (r.loss) line.refundLosses += v;
     else line.providerCosts += v;
     byDay[r.day] = (byDay[r.day] ?? 0) - v;
-    if (sourceOf(r.type) === 'bridge') bridgeByDay[r.day] = (bridgeByDay[r.day] ?? 0) - v;
+    if (viaBridge(sourceOf(r.type))) bridgeByDay[r.day] = (bridgeByDay[r.day] ?? 0) - v;
     if (r.estimated) estimated = true;
   }
   const total = zero();

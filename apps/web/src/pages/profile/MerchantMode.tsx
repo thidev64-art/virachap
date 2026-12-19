@@ -5,7 +5,7 @@ import { Page } from '../../app/Page';
 import { AmountDisplay, Badge, Button, Input, ListGroup, ListItem, NumericKeypad, QrCode, Skeleton, useToast, NetworkLogo } from '../../design-system';
 import { applyAmountKey } from '../../lib/keypad';
 import { formatAmount, formatPhone } from '../../lib/format';
-import { LIMITS } from '../../lib/transfer';
+import { pricingSnapshot } from '../../state/platform';
 import { useAuth } from '../../state/auth';
 import s from './profile.module.css';
 
@@ -138,7 +138,7 @@ export function MerchantMode() {
           </div>
           {editing ? (
             <div className={s.keypadWrap}>
-              <NumericKeypad onKey={(k) => setAmount((a) => applyAmountKey(a, k, { maxDigits: 7, max: LIMITS.perTransaction }).value)} />
+              <NumericKeypad onKey={(k) => setAmount((a) => applyAmountKey(a, k, { maxDigits: 7, max: pricingSnapshot().limits.maxPerTransaction }).value)} />
               <Button block onClick={() => setEditing(false)}>
                 {value ? `Générer le QR de ${formatAmount(value)}` : 'Générer sans montant'}
               </Button>

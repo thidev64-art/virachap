@@ -27,6 +27,7 @@ import {
 } from './finance.js';
 import { createPayout, payoutSchema, previewPayout, previewSchema, syncPayout, withdrawalView } from './payouts.js';
 import { systemReport } from './system.js';
+import { smsReport } from './sms.js';
 import { idempotencyKeyOf } from '../transfers/routes.js';
 
 const MAX_MONEY = 10_000_000_000;
@@ -290,6 +291,7 @@ export async function adminRoutes(app: FastifyInstance, { ctx }: { ctx: AppConte
 
   // ---- Module 4 : système ----
   app.get('/system', async () => systemReport(ctx));
+  app.get('/system/sms', async () => smsReport(ctx));
 
   // ---- Module 5 : utilisateurs & transactions ----
   app.get('/users', async (req) => {

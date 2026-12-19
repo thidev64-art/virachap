@@ -11,7 +11,8 @@ import { useDebounced } from '../../lib/hooks';
 import { uuid } from '../../lib/id';
 import { applyAmountKey } from '../../lib/keypad';
 import { NETWORK_META, normalizeMsisdn, otherNetwork } from '../../lib/network';
-import { LIMITS } from '../../lib/transfer';
+import { ServiceNotice, useClosedReason } from '../../app/PlatformNotices';
+import { usePricing } from '../../state/platform';
 import { useSendFlow } from '../../state/sendFlow';
 import { SourcePicker } from './SourcePicker';
 import { useSource } from './useSource';
@@ -19,7 +20,6 @@ import { ScamCheckSheet, TrustCard } from './Trust';
 import { markScamCheckDone, needsScamCheck, scamCheckDone, useRecipientCheck } from '../../lib/trust';
 import s from './send.module.css';
 
-const MIN = LIMITS.min;
 const CHIPS = [1000, 5000, 10000, 25000];
 
 export function SendAmount() {
@@ -34,7 +34,12 @@ export function SendAmount() {
   /** Destinataire du devis : pseudo (le serveur choisit son numéro) ou numéro saisi. */
   const target = username ? { recipientUsername: username } : recipient ? { recipientMsisdn: recipient } : null;
   const targetKey = username ? `@${username}` : recipient;
-  const max = LIMITS.perTransaction;
+  // Plafonds en vigueur (réglés dans /admin → Tarifs & Plafonds).
+  const { limits } = usePricing();
+  const MIN = limits.minAmount;
+  const max = limits.maxPerTransaction;
+  // Opérateur ou transfert coupé depuis /admin : message affiché avant de lancer l'envoi.
+  const closed = useClosedReason('bridge', [from, to]);
   const [requote, setRequote] = useState(0);
   const trust = useRecipientCheck(username ? null : recipient);
   const [scamCheck, setScamCheck] = useState(false);
@@ -74,7 +79,7 @@ export function SendAmount() {
   const fresh = quote && quote.amount === amount && new Date(quote.expiresAt).getTime() > Date.now() + 10_000;
   const tooLow = amount > 0 && amount < MIN;
   const tooHigh = amount > max;
-  const canContinue = !!fresh && !!source && !tooLow && !tooHigh;
+  const canContinue = !!fresh && !!source && !tooLow && !tooHigh && !closed;
   const name = draft.recipientName || trust.check?.user?.displayName || null;
 
   const onKey = (k: Parameters<typeof applyAmountKey>[1]) => {
@@ -144,6 +149,8 @@ export function SendAmount() {
           <TrustCard check={trust.check} loading={trust.loading} compact />
         </div>
       ) : null}
+
+      <ServiceNotice service="bridge" networks={[from, to]} />
 
       <div className={s.amountZone}>
         <div key={rejected} className={cx(s.amountWrap, rejected > 0 && s.reject)}>

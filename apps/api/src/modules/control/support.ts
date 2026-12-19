@@ -24,7 +24,8 @@ import {
   users,
 } from '../../db/schema.js';
 import { AppError, notFound } from '../../lib/errors.js';
-import { adjustBalance, ensureBalance, lockBalances } from '../balance/settle.js';
+import { adjustBalance, ensureBalance, lockBalances, newReference } from '../balance/settle.js';
+import { sha256Hex } from '../../lib/crypto.js';
 import { ACCOUNTS, postJournal } from '../transfers/ledger.js';
 import { type TransferRow, transition } from '../transfers/state.js';
 import { audit } from '../admin/common.js';
@@ -69,8 +70,8 @@ async function loadUsers(ctx: AppContext, ids: string[]) {
 export const ACTIVE_OR_DONE = (l: LegRow) => (l.kind === 'PAYOUT' || l.kind === 'REFUND') && l.status !== 'FAILED';
 
 /** null si le remboursement sur le solde est permis, sinon { code, message }. */
-export function refundBlocker(ctx: AppContext, t: TransferRow, legs: LegRow[]): { code: string; message: string } | null {
-  if (!ctx.env.ENABLE_INTERNAL_BALANCE) return { code: 'FEATURE_DISABLED', message: 'Le portefeuille ViraChap est désactivé : remboursement sur le solde impossible.' };
+export function refundBlocker(ctx: AppContext, t: TransferRow, legs: LegRow[], walletEnabled = ctx.env.ENABLE_INTERNAL_BALANCE): { code: string; message: string } | null {
+  if (!walletEnabled) return { code: 'FEATURE_DISABLED', message: 'Le portefeuille ViraChap est désactivé : remboursement sur le solde impossible.' };
   if (!t.userId) return { code: 'PAYER_HAS_NO_ACCOUNT', message: 'Le payeur n’a pas de compte ViraChap (paiement invité) : remboursement sur un solde impossible.' };
   if (t.status === 'COMPLETED') return { code: 'ALREADY_COMPLETED', message: 'Opération terminée : l’argent a déjà été livré.' };
   if (t.status === 'REFUNDED') return { code: 'ALREADY_REFUNDED', message: 'Opération déjà remboursée.' };
@@ -174,7 +175,7 @@ async function transferDetail(ctx: AppContext, t: TransferRow) {
   const providerReal = succeeded.filter((l) => !l.providerFeeEstimated).reduce((s, l) => s + (l.providerFee ?? 0), 0);
   const providerEstimated = succeeded.filter((l) => l.providerFeeEstimated).reduce((s, l) => s + (l.providerFee ?? 0), 0);
   const earned = ledger.filter((j) => j.account === ACCOUNTS.feeRevenue && j.direction === 'CREDIT').reduce((s, j) => s + j.amount, 0);
-  const blocker = refundBlocker(ctx, t, legs);
+  const blocker = refundBlocker(ctx, t, legs, (await ctx.settings.get()).controls.wallet.enabled);
   const activeLegs = legs.filter((l) => l.status === 'PENDING' || l.status === 'UNKNOWN');
   return {
     kind: 'transfer' as const,
@@ -297,6 +298,8 @@ export async function syncTransaction(ctx: AppContext, id: string) {
 // ---------- Remboursement sur le solde ----------
 
 export async function refundToBalance(ctx: AppContext, adminId: string, id: string, note: string) {
+  // Réglages lus avant la transaction (PGlite : une seule connexion).
+  const walletEnabled = (await ctx.settings.get()).controls.wallet.enabled;
   return ctx.db.transaction(async (tx) => {
     const [t] = await tx.select().from(transfers).where(eq(transfers.id, id)).for('update');
     if (!t) throw notFound('TRANSACTION_NOT_FOUND', 'Opération introuvable');
@@ -304,7 +307,7 @@ export async function refundToBalance(ctx: AppContext, adminId: string, id: stri
     if (prior) return { replayed: true, transferId: t.id, amount: t.total, userId: t.userId };
 
     const legs = await tx.select().from(providerOperations).where(eq(providerOperations.transferId, t.id));
-    const blocker = refundBlocker(ctx, t, legs);
+    const blocker = refundBlocker(ctx, t, legs, walletEnabled);
     if (blocker) throw new AppError(409, blocker.code, blocker.message);
     const userId = t.userId!;
 
@@ -313,6 +316,21 @@ export async function refundToBalance(ctx: AppContext, adminId: string, id: stri
     const b = (await lockBalances(tx, [userId])).get(userId)!;
     await postJournal(tx, { transferId: t.id, kind: 'WALLET_REFUND', debit: ACCOUNTS.customerFunds, credit: ACCOUNTS.balance(userId), amount: t.total });
     await adjustBalance(tx, b.id, t.total);
+    // Ligne visible dans l'historique du portefeuille : « Remboursement ViraChap (+X FCFA) ».
+    // transferId reste vide (une recharge a déjà sa propre ligne liée à ce transfert) : il est dans metadata.
+    await tx.insert(balanceTransactions).values({
+      reference: newReference(),
+      type: 'SUPPORT_REFUND',
+      status: 'COMPLETED',
+      initiatorUserId: userId,
+      receiverBalanceId: b.id,
+      amount: t.total,
+      fee: 0,
+      totalAmount: t.total,
+      idempotencyKey: `support-refund:${t.id}`,
+      requestHash: sha256Hex(`support-refund:${t.id}`),
+      metadata: { refundedTransferId: t.id, refundedReference: t.id.slice(0, 8).toUpperCase(), refundedType: t.type },
+    });
     await transition(tx, refunding, 'REFUNDED', `Remboursé sur le solde ViraChap : ${t.total} FCFA (support)`, {
       needsReview: false,
       data: { supportRefund: true, adminId, note },

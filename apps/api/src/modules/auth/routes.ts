@@ -42,7 +42,7 @@ export async function authRoutes(app: FastifyInstance, { ctx }: { ctx: AppContex
 
   app.post('/auth/otp/request', { config: rl(5, '1 minute') }, async (req) => {
     const body = parse(z.object({ phone: msisdnSchema }), req.body);
-    return requestOtp(ctx, body.phone);
+    return requestOtp(ctx, body.phone, req.ip);
   });
 
   app.post('/auth/otp/verify', { config: rl(10, '1 minute') }, async (req, reply) => {

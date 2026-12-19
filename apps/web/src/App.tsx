@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router';
 import { AppShell, BareShell } from './app/AppShell';
-import { RedirectIfAuthed, RequireAuth } from './app/guards';
+import { RedirectIfAuthed, RequireAuth, RequireWallet } from './app/guards';
+import { MaintenanceGate } from './app/PlatformNotices';
 import { ToastProvider } from './design-system';
 import { CreatePin } from './pages/auth/CreatePin';
 import { Login } from './pages/auth/Login';
@@ -69,20 +70,20 @@ export function App() {
                 <Route path="/connexion/pin" element={<PinGate />} />
                 <Route path="/connexion/profil" element={<RequireAuth><SetupProfile /></RequireAuth>} />
                 {/* Lien « Payez-moi » : public, avec ou sans compte */}
-                <Route path="/p/:code" element={<PayLink />} />
+                <Route path="/p/:code" element={<MaintenanceGate><PayLink /></MaintenanceGate>} />
               </Route>
-              <Route element={<RequireAuth><AppShell /></RequireAuth>}>
+              <Route element={<RequireAuth><MaintenanceGate><AppShell /></MaintenanceGate></RequireAuth>}>
                 <Route index element={<Home />} />
                 <Route path="/envoyer" element={<SendRecipient />} />
                 <Route path="/envoyer/montant" element={<SendAmount />} />
                 <Route path="/envoyer/suivi/:id" element={<SendProgress />} />
                 <Route path="/transfers/return" element={<TransferReturn />} />
                 <Route path="/historique" element={<History />} />
-                <Route path="/portefeuille" element={<WalletHome />} />
-                <Route path="/portefeuille/recharger" element={<WalletRecharge />} />
-                <Route path="/portefeuille/envoyer" element={<WalletSend />} />
-                <Route path="/portefeuille/retirer" element={<WalletWithdraw />} />
-                <Route path="/portefeuille/suivi/:id" element={<WalletProgress />} />
+                <Route path="/portefeuille" element={<RequireWallet><WalletHome /></RequireWallet>} />
+                <Route path="/portefeuille/recharger" element={<RequireWallet><WalletRecharge /></RequireWallet>} />
+                <Route path="/portefeuille/envoyer" element={<RequireWallet><WalletSend /></RequireWallet>} />
+                <Route path="/portefeuille/retirer" element={<RequireWallet><WalletWithdraw /></RequireWallet>} />
+                <Route path="/portefeuille/suivi/:id" element={<RequireWallet><WalletProgress /></RequireWallet>} />
                 <Route path="/recevoir" element={<Receive />} />
                 <Route path="/demander" element={<Requests />} />
                 <Route path="/demander/nouvelle" element={<RequestNew />} />

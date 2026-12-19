@@ -16,6 +16,7 @@ export function walletFee(op: WalletOp, amount: number): number {
 
 /** Libellé d'une opération du solde. */
 export function walletTxTitle(t: WalletTx): string {
+  if (t.type === 'SUPPORT_REFUND') return 'Remboursement ViraChap';
   if (t.type === 'RECHARGE') return 'Recharge';
   if (t.type === 'WITHDRAWAL') return 'Retrait';
   const who = t.counterparty ? t.counterparty.displayName || `@${t.counterparty.username}` : 'Compte ViraChap';
@@ -23,6 +24,7 @@ export function walletTxTitle(t: WalletTx): string {
 }
 
 export function walletTxKind(t: WalletTx): string {
+  if (t.type === 'SUPPORT_REFUND') return 'Remboursement ViraChap';
   if (t.type === 'RECHARGE') return 'Recharge du solde';
   if (t.type === 'WITHDRAWAL') return 'Retrait vers mobile money';
   return t.direction === 'IN' ? 'Reçu sur ViraChap' : 'Envoyé depuis ViraChap';

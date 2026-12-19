@@ -71,6 +71,13 @@
       "when": 1797639468827,
       "tag": "0009_admin_payouts",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797674736892,
+      "tag": "0010_sms_logs",
+      "breakpoints": true
     }
   ]
 }

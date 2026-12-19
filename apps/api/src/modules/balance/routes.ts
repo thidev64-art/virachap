@@ -23,14 +23,19 @@ import {
 import { ensureBalance } from './settle.js';
 
 /**
- * Portefeuille interne. Toutes les routes répondent 404 FEATURE_DISABLED tant que ENABLE_INTERNAL_BALANCE
- * n'est pas activé ; le moteur, lui, termine toujours les recharges et retraits déjà lancés.
+ * Portefeuille interne, piloté par l'interrupteur maître de /admin (valeur de départ : ENABLE_INTERNAL_BALANCE).
+ * Coupé : toutes les routes répondent 503 SERVICE_DISABLED (404 FEATURE_DISABLED tant que l'interrupteur n'a
+ * jamais été réglé et que .env le désactive). Les soldes ne sont jamais touchés ; le moteur termine toujours
+ * les recharges et retraits déjà lancés.
  */
 export async function balanceRoutes(app: FastifyInstance, { ctx }: { ctx: AppContext }) {
   const authenticate = makeAuthenticate(ctx);
   const rl = (max: number) => ({ rateLimit: { max, timeWindow: '1 minute' } });
   const enabled = async () => {
-    if (!ctx.env.ENABLE_INTERNAL_BALANCE) throw new AppError(404, 'FEATURE_DISABLED', 'Le portefeuille ViraChap n’est pas disponible');
+    const s = await ctx.settings.get();
+    if (s.controls.wallet.enabled) return;
+    if (!s.walletSwitchSet && !ctx.env.ENABLE_INTERNAL_BALANCE) throw new AppError(404, 'FEATURE_DISABLED', 'Le portefeuille ViraChap n’est pas disponible');
+    throw new AppError(503, 'SERVICE_DISABLED', s.controls.wallet.message || 'Le portefeuille ViraChap est momentanément indisponible.', { service: 'wallet' });
   };
   const guarded = [enabled, authenticate];
   const replay = (reply: FastifyReply, created: boolean) => {
@@ -41,7 +46,7 @@ export async function balanceRoutes(app: FastifyInstance, { ctx }: { ctx: AppCon
   const amountBody = z.object({ amount: amountSchema, promoCode });
 
   /** Fonctions disponibles, pour que l'appli affiche ou cache le portefeuille. */
-  app.get('/features', async () => ({ internalBalance: ctx.env.ENABLE_INTERNAL_BALANCE }));
+  app.get('/features', async () => ({ internalBalance: (await ctx.settings.get()).controls.wallet.enabled }));
 
   app.get('/wallet', { preHandler: guarded }, async (req) => {
     const userId = requireUser(req);

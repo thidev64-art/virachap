@@ -1,5 +1,6 @@
 /** Messages français pour les codes d'erreur de l'API (cf. docs/architecture.md). */
 import { formatAmount } from '../lib/format';
+import { liveLimits } from '../lib/liveLimits';
 
 type Details = Record<string, unknown> | undefined;
 
@@ -33,6 +34,10 @@ const MESSAGES: Record<string, string | ((d: Details) => string)> = {
     return s ? `Patientez ${s} s avant de redemander un code.` : 'Patientez avant de redemander un code.';
   },
   OTP_TOO_MANY: 'Trop de codes demandés. Réessayez dans une heure.',
+  OTP_DAILY_LIMIT: 'Trop de codes demandés aujourd’hui. Réessayez demain.',
+  SMS_IP_LIMIT: 'Trop de codes demandés depuis cette connexion. Réessayez plus tard.',
+  SMS_UNAVAILABLE: 'Le SMS n’a pas pu être envoyé. Réessayez dans un instant.',
+  PHONE_NOT_ALLOWED: 'Seuls les numéros du Togo (+228) peuvent recevoir un code.',
   // PIN
   WEAK_PIN: 'PIN trop simple (évitez 0000, 1234…). Choisissez-en un autre.',
   PIN_ALREADY_SET: 'Un PIN existe déjà : saisissez l’actuel pour le changer.',
@@ -49,8 +54,8 @@ const MESSAGES: Record<string, string | ((d: Details) => string)> = {
   TOO_MANY_WALLETS: 'Nombre maximal de numéros liés atteint.',
   // Devis / transferts
   AMOUNT_TOO_LOW: `Montant minimum : ${formatAmount(100)}.`,
-  AMOUNT_TOO_HIGH: `Plafond par transaction : ${formatAmount(500_000)}.`,
-  DAILY_LIMIT_EXCEEDED: `Plafond journalier atteint (${formatAmount(2_000_000)}).`,
+  AMOUNT_TOO_HIGH: () => `Plafond par transaction : ${formatAmount(liveLimits.maxPerTransaction)}.`,
+  DAILY_LIMIT_EXCEEDED: () => `Plafond journalier atteint (${formatAmount(liveLimits.maxPerDay)}).`,
   QUOTE_EXPIRED: 'Le devis a expiré. Il a été recalculé, confirmez à nouveau.',
   QUOTE_ALREADY_USED: 'Ce devis a déjà été utilisé.',
   SOURCE_NOT_LINKED: 'Le numéro source n’est pas lié à votre compte.',

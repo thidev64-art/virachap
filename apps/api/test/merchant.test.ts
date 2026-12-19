@@ -38,7 +38,8 @@ describe('merchant QR', () => {
     const r = await pay(payer.token, { qr: qrRes.qr, sourceMsisdn: payer.user.phone, pin: PIN });
     expect(r.statusCode).toBe(201);
     const tr = json(r);
-    expect(tr).toMatchObject({ type: 'MERCHANT', amount: 5000, fee: 0, total: 5000, recipientMsisdn: merchant.msisdn, merchant: { id: merchant.id } });
+    // 7 % + 50 FCFA payés par le client (tarif par défaut du paiement QR) ; le marchand reçoit 5 000.
+    expect(tr).toMatchObject({ type: 'MERCHANT', amount: 5000, fee: 400, total: 5400, recipientMsisdn: merchant.msisdn, merchant: { id: merchant.id } });
 
     const mock = t.mock();
     await deliver(t.app, 'mock', mock.settle(mock.findByTransfer(tr.id, 'collect')[0]!.providerRef, 'SUCCEEDED'));

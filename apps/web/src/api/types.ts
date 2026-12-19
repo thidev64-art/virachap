@@ -273,7 +273,8 @@ export interface RecipientCheck {
 // ---------- Portefeuille ViraChap (solde interne) ----------
 
 export type WalletOp = 'recharge' | 'internal' | 'withdrawal';
-export type WalletTxType = 'RECHARGE' | 'INTERNAL_TRANSFER' | 'WITHDRAWAL';
+/** SUPPORT_REFUND : remboursement décidé par le support ViraChap, crédité sur le solde. */
+export type WalletTxType = 'RECHARGE' | 'INTERNAL_TRANSFER' | 'WITHDRAWAL' | 'SUPPORT_REFUND';
 export type WalletTxStatus = 'PENDING' | 'COMPLETED' | 'FAILED';
 
 /** Opération du solde ViraChap (vue de l'utilisateur connecté). */
@@ -300,6 +301,8 @@ export interface WalletTx {
   externalProviderRef: string | null;
   /** Recharge en attente : page de paiement de l'agrégateur */
   paymentUrl: string | null;
+  /** Remboursement support : référence courte de l'opération remboursée. */
+  refundedReference?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -331,6 +334,47 @@ export type WalletTransferResult = { transaction: WalletTx; balance: number };
 export type WalletWithdrawResult = { transaction: WalletTx; transfer: Transfer | null; balance: number };
 
 /** Interface unique implémentée par le client HTTP et par l'API simulée. */
+// ---------- Plateforme (public, sans connexion) ----------
+
+export interface ServiceSwitch {
+  enabled: boolean;
+  message: string | null;
+}
+export type PlatformService = 'bridge' | 'recharge' | 'internal' | 'withdrawal' | 'merchantQr' | 'wallet';
+
+/** GET /v1/status : maintenance, opérateurs et services coupés depuis /admin. */
+export interface PlatformStatus {
+  maintenance: ServiceSwitch;
+  networks: Record<Network, ServiceSwitch>;
+  services: Partial<Record<PlatformService, ServiceSwitch>>;
+  /** Portefeuille interne (solde ViraChap) disponible. */
+  internalBalanceEnabled: boolean;
+}
+
+export interface FeeRate {
+  /** Points de base (700 = 7 %). */
+  bps: number;
+  fixedFee: number;
+  minFee: number;
+}
+export type PricedOp = 'bridge' | 'recharge' | 'internal' | 'withdrawal' | 'merchantQr';
+
+/** GET /v1/pricing : tarifs et plafonds en vigueur (réglés dans /admin). */
+export interface Pricing {
+  currency: 'XOF';
+  fees: Record<PricedOp, FeeRate>;
+  limits: { minAmount: number; maxPerTransaction: number; maxPerDay: number; rechargeMin: number; internalMin: number; withdrawalMin: number };
+}
+
+export interface Announcement {
+  id: string;
+  title: string;
+  message: string;
+  type: 'INFO' | 'WARNING' | 'PROMO';
+  startsAt: string | null;
+  endsAt: string | null;
+}
+
 export interface ApiClient {
   readonly isMock: boolean;
   requestOtp(phone: string): Promise<OtpRequestResponse>;
@@ -381,6 +425,9 @@ export interface ApiClient {
   merchantPay(input: MerchantPayRequest, idempotencyKey: string): Promise<Transfer>;
   /** Fonctions activées sur le serveur */
   features(): Promise<{ internalBalance: boolean }>;
+  platformStatus(): Promise<PlatformStatus>;
+  pricing(): Promise<Pricing>;
+  activeAnnouncements(): Promise<{ items: Announcement[] }>;
   wallet(): Promise<WalletOverview>;
   walletTransactions(cursor?: string | null, limit?: number): Promise<Page<WalletTx>>;
   walletTransaction(id: string): Promise<WalletTx>;

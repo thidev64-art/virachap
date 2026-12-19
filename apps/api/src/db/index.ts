@@ -26,7 +26,12 @@ export interface DbOptions {
   databaseUrl?: string | undefined;
   /** PGlite data dir; "memory" or undefined => in-memory. */
   pgliteDir?: string | undefined;
+  /** Certificat racine PEM du serveur PostgreSQL (Supabase) : connexion TLS vérifiée. */
+  caCert?: string | undefined;
 }
+
+/** Certificat passé en variable d'environnement (les retours à la ligne peuvent être écrits « \n »). */
+const pem = (v: string) => v.replace(/\\n/g, '\n').trim();
 
 /** Opens the database and applies pending migrations. Postgres if DATABASE_URL, PGlite otherwise. */
 export async function openDatabase(opts: DbOptions): Promise<Database> {
@@ -34,7 +39,11 @@ export async function openDatabase(opts: DbOptions): Promise<Database> {
     const { default: pg } = await import('pg');
     const { drizzle } = await import('drizzle-orm/node-postgres');
     const { migrate } = await import('drizzle-orm/node-postgres/migrator');
-    const pool = new pg.Pool({ connectionString: opts.databaseUrl, max: 10 });
+    const pool = new pg.Pool({
+      connectionString: opts.databaseUrl,
+      max: 10,
+      ...(opts.caCert ? { ssl: { ca: pem(opts.caCert), rejectUnauthorized: true } } : {}),
+    });
     const db = drizzle(pool, { schema }) as unknown as DB;
     await migrate(drizzle(pool, { schema }), { migrationsFolder: MIGRATIONS_FOLDER });
     return {

@@ -9,7 +9,7 @@ import { formatAmount, formatNumber, maskPhone } from '../../lib/format';
 import { haptic } from '../../lib/haptics';
 import { applyAmountKey } from '../../lib/keypad';
 import { NETWORK_META } from '../../lib/network';
-import { LIMITS } from '../../lib/transfer';
+import { usePricing } from '../../state/platform';
 import { useAuth } from '../../state/auth';
 import send from '../send/send.module.css';
 import s from './request.module.css';
@@ -32,6 +32,8 @@ export function RequestNew() {
 
   const wallet = wallets.find((w) => w.id === walletId) ?? wallets[0];
   const amount = parseInt(raw || '0', 10);
+  const { limits } = usePricing();
+  const LIMITS = { min: limits.minAmount, perTransaction: limits.maxPerTransaction };
   const tooLow = amount > 0 && amount < LIMITS.min;
   const tooHigh = amount > LIMITS.perTransaction;
 

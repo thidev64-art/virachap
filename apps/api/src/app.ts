@@ -9,7 +9,7 @@ import type { AppContext } from './context.js';
 import { type Database, openDatabase } from './db/index.js';
 import { startReconciler } from './jobs/reconciler.js';
 import { AppError } from './lib/errors.js';
-import { ConsoleSmsSender } from './lib/sms.js';
+import { MockSmsProvider, type SmsProvider, SmsProProvider } from './lib/sms.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { TokenService } from './modules/auth/tokens.js';
 import { healthRoutes } from './modules/health/routes.js';
@@ -38,6 +38,8 @@ export interface BuildOptions {
   database?: Database;
   /** Tests : remplace l'envoi réel vers Apple/Google. */
   pushSender?: PushSender;
+  /** Tests : remplace la passerelle SMS. */
+  smsProvider?: SmsProvider;
 }
 
 function loggerOptions(env: Env): FastifyServerOptions['logger'] {
@@ -78,7 +80,8 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
     logger: loggerOptions(env),
     genReqId: () => randomUUID(),
     requestIdHeader: false,
-    trustProxy: env.TRUST_PROXY,
+    // Un nombre N : on croit les N relais les plus proches (ex. 2 = proxy Fly.io + réécriture Vercel).
+    trustProxy: typeof env.TRUST_PROXY === 'number' ? (_addr: string, hop: number) => hop < (env.TRUST_PROXY as number) : env.TRUST_PROXY,
     bodyLimit: 32 * 1024,
   });
 
@@ -87,6 +90,7 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
     opts.database ??
     (await openDatabase({
       databaseUrl: env.DATABASE_URL,
+      caCert: env.DATABASE_CA_CERT,
       pgliteDir: env.PGLITE_DIR ?? (env.isTest ? 'memory' : '.data/pglite'),
     }));
 
@@ -102,22 +106,30 @@ export async function buildApp(opts: BuildOptions = {}): Promise<{ app: FastifyI
   const sink = new ExternalAlertSink(env, app.log);
   const alerts = new AlertCenter(database.db, sink.configured ? sink : null, app.log);
   router.onFailureStreak = (provider, streak) => void providerStreakAlert(alerts, provider, streak);
+  let sms: SmsProvider;
+  if (opts.smsProvider) sms = opts.smsProvider;
+  else if (env.SMS_PROVIDER === 'smspro' && env.SMSPRO_API_KEY) {
+    sms = new SmsProProvider({ apiKey: env.SMSPRO_API_KEY, senderId: env.SMSPRO_SENDER_ID, apiUrl: env.SMSPRO_API_URL, costPerSegment: env.SMS_COST_FCFA });
+  } else {
+    if (env.SMS_PROVIDER === 'smspro') app.log.warn('SMS_PROVIDER=smspro sans SMSPRO_API_KEY : passerelle mock utilisée (aucun SMS envoyé)');
+    sms = new MockSmsProvider(app.log, !env.isProd);
+  }
   const ctx: AppContext = {
     env,
     database,
     db: database.db,
     log: app.log,
-    sms: new ConsoleSmsSender(app.log, !env.isProd),
+    sms,
     router,
     processor,
     tokens: new TokenService(database.db, env.JWT_SECRET, env.JWT_ISSUER, env.JWT_AUDIENCE),
     notifier,
     push,
     vapidPublicKey: vapid.publicKey,
-    settings: new SettingsStore(database.db),
+    settings: new SettingsStore(database.db, env.ENABLE_INTERNAL_BALANCE),
     alerts,
   };
-  if (env.isProd) app.log.warn('Console SMS sender in use: configure a real SMS gateway before launch');
+  if (env.isProd && sms.name === 'mock') app.log.warn('Mock SMS provider in use: set SMS_PROVIDER=smspro before launch');
 
   // ---- plugins ----
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } });

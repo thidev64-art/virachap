@@ -9,7 +9,17 @@ import s from './admin.module.css';
 import { useAdminLive } from './live';
 import { formatDateTime, Header, Loading, Panel, Pill, useLoad } from './ui';
 
-const OPS: FeeOp[] = ['bridge', 'recharge', 'internal', 'withdrawal'];
+const OPS: FeeOp[] = ['bridge', 'merchantQr', 'recharge', 'internal', 'withdrawal'];
+
+/** Coût MoneyFusion estimé d'une opération (même calcul que le garde-fou du serveur). */
+function providerCost(op: FeeOp, amount: number, fee: number, collectBps: number, payoutBps: number): number {
+  const collect = (x: number) => Math.ceil((x * collectBps) / 10_000);
+  const payout = (x: number) => Math.ceil((x * payoutBps) / 10_000);
+  if (op === 'bridge' || op === 'merchantQr') return collect(amount + fee) + payout(amount);
+  if (op === 'recharge') return collect(amount + fee);
+  if (op === 'withdrawal') return payout(amount);
+  return 0;
+}
 const LIMITS: Array<{ key: keyof Limits; label: string; hint: string }> = [
   { key: 'minAmount', label: 'Montant minimum — Pont Direct', hint: 'Par transfert' },
   { key: 'maxPerTransaction', label: 'Plafond par opération', hint: 'Toutes opérations' },
@@ -138,13 +148,15 @@ function PricingForm({ report }: { report: SettingsReport }) {
                 <th>Pourcentage</th>
                 <th>Fixe (FCFA)</th>
                 <th>Minimum (FCFA)</th>
-                <th className={s.right}>Exemple sur 10 000</th>
+                <th className={s.right}>Frais sur 10 000</th>
+                <th className={s.right}>Marge nette</th>
               </tr>
             </thead>
             <tbody>
               {OPS.map((op) => {
                 const v = feeValue(op);
                 const example = Math.max(v.minFee, Math.ceil((10_000 * v.bps) / 10_000) + v.fixedFee);
+                const margin = example - providerCost(op, 10_000, example, collectBps, payoutBps);
                 return (
                   <tr key={op}>
                     <td>
@@ -164,13 +176,18 @@ function PricingForm({ report }: { report: SettingsReport }) {
                       </td>
                     ))}
                     <td className={cx(s.right, s.num)}>{formatAmount(example)}</td>
+                    <td className={cx(s.right, s.num, margin < 0 && s.neg)} title="Frais − coût MoneyFusion estimé">
+                      {formatAmount(margin, { signed: true })}
+                    </td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
         </div>
-        <p className={s.note}>Pourcentage de 0 à 50 %. Les codes promo s’appliquent sur ces frais.</p>
+        <p className={s.note}>
+          Pourcentage de 0 à 50 %. Simulation sur 10 000 FCFA : la marge nette déduit le coût MoneyFusion estimé (encaissement + versement pour le Pont Direct et le paiement QR). Les frais du paiement QR sont payés par le client : le marchand reçoit le montant exact. Les codes promo ne s’appliquent pas au paiement QR.
+        </p>
       </Panel>
 
       <Panel title="Plafonds & seuils" hint={`En FCFA. Modifié : ${report.updatedAt.limits ? `${formatDateTime(report.updatedAt.limits)} UTC` : 'jamais'}`}>

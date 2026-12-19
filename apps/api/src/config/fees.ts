@@ -28,8 +28,16 @@ export const FEE_SCHEDULE: FeeSchedule = {
   maxFee: Number.MAX_SAFE_INTEGER,
 };
 
-/** Merchant payments: payer pays no fee in phase 2 scaffold (merchant commission TBD). */
-export const MERCHANT_FEE_SCHEDULE: FeeSchedule = { tiers: [{ upTo: Number.MAX_SAFE_INTEGER, bps: 0 }], fixedFee: 0, minFee: 0, maxFee: 0 };
+/**
+ * Paiement marchand par QR : 7 % + 50 FCFA payés par le client (le marchand reçoit le montant exact).
+ * Valeur par défaut seulement : le tarif en vigueur se règle dans /admin (platform_settings, fees.merchantQr).
+ */
+export const MERCHANT_FEE_SCHEDULE: FeeSchedule = {
+  tiers: [{ upTo: Number.MAX_SAFE_INTEGER, bps: 700 }],
+  fixedFee: 50,
+  minFee: 0,
+  maxFee: Number.MAX_SAFE_INTEGER,
+};
 
 export const LIMITS = {
   // Minimum accepté par MoneyFusion (constaté le 2026-12-17).

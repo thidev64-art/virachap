@@ -1,10 +1,12 @@
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
-import { detectNetwork, maskMsisdn } from '../../config/networks.js';
+import { and, count, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { detectNetwork, maskMsisdn, MSISDN_REGEX } from '../../config/networks.js';
 import type { AppContext } from '../../context.js';
-import { balances, otpChallenges, users, wallets } from '../../db/schema.js';
+import { balances, otpChallenges, smsLogs, users, wallets } from '../../db/schema.js';
 import { randomDigits } from '../../lib/crypto.js';
 import { AppError, badRequest, forbidden, notFound, tooMany, unauthorized } from '../../lib/errors.js';
 import { hashSecret, verifySecret } from '../../lib/hashing.js';
+import { assertSingleSegment, otpMessage, SmsError } from '../../lib/sms.js';
+import { checkSmsFailureStreak, smsFingerprint } from './smsLog.js';
 
 export const OTP = {
   length: 6,
@@ -12,37 +14,86 @@ export const OTP = {
   maxAttempts: 5,
   resendCooldownMs: 60 * 1000,
   maxPerHour: 5,
+  maxPerDay: 10,
 };
 export const PIN_POLICY = { maxFailures: 5, lockMs: 30 * 60 * 1000 };
 
 export type PublicUser = { id: string; phone: string; hasPin: boolean };
 const publicUser = (u: typeof users.$inferSelect): PublicUser => ({ id: u.id, phone: u.phone, hasPin: !!u.pinHash });
 
-export async function requestOtp(ctx: AppContext, phone: string): Promise<{ sent: true; expiresIn: number; devCode?: string }> {
-  const now = Date.now();
-  const recent = await ctx.db
-    .select({ createdAt: otpChallenges.createdAt })
-    .from(otpChallenges)
-    .where(and(eq(otpChallenges.phone, phone), gt(otpChallenges.createdAt, new Date(now - 60 * 60 * 1000))))
-    .orderBy(desc(otpChallenges.createdAt));
-  const last = recent[0];
-  if (last && now - last.createdAt.getTime() < OTP.resendCooldownMs) {
-    const wait = Math.ceil((OTP.resendCooldownMs - (now - last.createdAt.getTime())) / 1000);
-    throw new AppError(429, 'OTP_COOLDOWN', `Patientez ${wait} s avant de redemander un code`, { retryAfter: wait });
-  }
-  if (recent.length >= OTP.maxPerHour) throw tooMany('OTP_TOO_MANY', 'Trop de codes demandés, réessayez plus tard');
+const HOUR_MS = 60 * 60 * 1000;
 
+/**
+ * Envoie un code de connexion par SMS. Protections (chaque SMS coûte des crédits) :
+ * numéros +228 uniquement (validés en amont), 60 s entre deux demandes, 5 par heure et 10 par jour par numéro,
+ * plafond par adresse IP. Un envoi échoué annule le code et ne consomme pas le délai de 60 s.
+ */
+export async function requestOtp(ctx: AppContext, phone: string, ip?: string): Promise<{ sent: true; expiresIn: number; devCode?: string }> {
+  if (!MSISDN_REGEX.test(phone)) throw badRequest('PHONE_NOT_ALLOWED', 'Seuls les numéros du Togo (+228) peuvent recevoir un code');
   const code = randomDigits(OTP.length);
+  const text = otpMessage(code);
+  assertSingleSegment(text);
   const codeHash = await hashSecret(code);
-  await ctx.db.transaction(async (tx) => {
+  const ipHash = ip ? smsFingerprint(ctx, `ip:${ip}`) : null;
+  const ipLimit = ctx.env.RATE_LIMIT_ENABLED ? ctx.env.SMS_MAX_PER_IP_HOUR : 0;
+  const provider = ctx.sms;
+
+  const { challengeId, logId } = await ctx.db.transaction(async (tx) => {
+    // Deux demandes simultanées pour un même numéro ne passent jamais toutes les deux.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`virachap:otp:${phone}`}))`);
+    const now = Date.now();
+    const recent = await tx
+      .select({ createdAt: otpChallenges.createdAt })
+      .from(otpChallenges)
+      .where(and(eq(otpChallenges.phone, phone), gt(otpChallenges.createdAt, new Date(now - 24 * HOUR_MS))))
+      .orderBy(desc(otpChallenges.createdAt));
+    const last = recent[0];
+    if (last && now - last.createdAt.getTime() < OTP.resendCooldownMs) {
+      const wait = Math.ceil((OTP.resendCooldownMs - (now - last.createdAt.getTime())) / 1000);
+      throw new AppError(429, 'OTP_COOLDOWN', `Patientez ${wait} s avant de redemander un code`, { retryAfter: wait });
+    }
+    const lastHour = recent.filter((r) => now - r.createdAt.getTime() < HOUR_MS).length;
+    if (lastHour >= OTP.maxPerHour) throw tooMany('OTP_TOO_MANY', 'Trop de codes demandés, réessayez plus tard');
+    if (recent.length >= OTP.maxPerDay) throw tooMany('OTP_DAILY_LIMIT', "Trop de codes demandés aujourd'hui, réessayez demain");
+    if (ipHash && ipLimit > 0) {
+      const [r] = await tx
+        .select({ n: count() })
+        .from(smsLogs)
+        .where(and(eq(smsLogs.ipHash, ipHash), gt(smsLogs.createdAt, new Date(now - HOUR_MS))));
+      if ((r?.n ?? 0) >= ipLimit) throw tooMany('SMS_IP_LIMIT', 'Trop de codes demandés depuis cette connexion, réessayez plus tard');
+    }
+
     // Invalidate any previous pending code for this number.
     await tx
       .update(otpChallenges)
       .set({ consumedAt: new Date() })
       .where(and(eq(otpChallenges.phone, phone), isNull(otpChallenges.consumedAt)));
-    await tx.insert(otpChallenges).values({ phone, codeHash, expiresAt: new Date(now + OTP.ttlMs) });
+    const [ch] = await tx.insert(otpChallenges).values({ phone, codeHash, expiresAt: new Date(now + OTP.ttlMs) }).returning({ id: otpChallenges.id });
+    const [log] = await tx
+      .insert(smsLogs)
+      .values({ phoneMasked: maskMsisdn(phone), phoneHash: smsFingerprint(ctx, `phone:${phone}`), ipHash, provider: provider.name, purpose: 'OTP' })
+      .returning({ id: smsLogs.id });
+    return { challengeId: ch!.id, logId: log!.id };
   });
-  await ctx.sms.send(phone, `ViraChap : votre code est ${code}. Il expire dans 5 minutes. Ne le partagez jamais.`);
+
+  try {
+    const r = await provider.send(phone, text);
+    await ctx.db
+      .update(smsLogs)
+      .set({ status: 'SENT', providerMessageId: r.providerMessageId, costFcfa: provider.costPerSegment, completedAt: new Date() })
+      .where(eq(smsLogs.id, logId));
+  } catch (err) {
+    const errorCode = err instanceof SmsError ? err.code : 'SMS_ERROR';
+    await ctx.db.transaction(async (tx) => {
+      // Code jamais reçu : on l'annule et il ne compte ni dans le délai de 60 s ni dans les plafonds.
+      await tx.delete(otpChallenges).where(eq(otpChallenges.id, challengeId));
+      await tx.update(smsLogs).set({ status: 'FAILED', errorCode, completedAt: new Date() }).where(eq(smsLogs.id, logId));
+    });
+    ctx.log.warn({ sms: { provider: provider.name, errorCode } }, 'SMS send failed');
+    await checkSmsFailureStreak(ctx, provider.name);
+    throw new AppError(503, 'SMS_UNAVAILABLE', "Envoi du SMS impossible pour le moment, réessayez dans un instant");
+  }
+
   if (!ctx.env.isProd) {
     ctx.log.info({ otp: { phone: maskMsisdn(phone) } }, `[DEV OTP] ${code}`);
     return { sent: true, expiresIn: OTP.ttlMs / 1000, devCode: code };

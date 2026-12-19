@@ -10,8 +10,8 @@ import { formatDateTime, Header, Loading, Panel, Pill } from './ui';
 
 const GROUPS: Array<{ title: string; hint: string; keys: SwitchKey[]; icon: ReactNode }> = [
   { title: 'Opérateurs', hint: 'Couper un opérateur bloque tout ce qui le touche (encaissement comme versement).', keys: ['tmoney', 'flooz'], icon: <Pulse /> },
-  { title: 'Pont Direct', hint: 'Transferts T-Money ⇄ Flooz sans solde.', keys: ['bridge'], icon: <ArrowDownUp /> },
-  { title: 'Portefeuille Interne', hint: 'Solde ViraChap. Les soldes restent visibles même coupés.', keys: ['recharge', 'internal', 'withdrawal'], icon: <Wallet /> },
+  { title: 'Pont Direct & paiement QR', hint: 'Transferts T-Money ⇄ Flooz sans solde, et paiement des marchands par QR code.', keys: ['bridge', 'merchantQr'], icon: <ArrowDownUp /> },
+  { title: 'Services du portefeuille', hint: 'Coupure fine, quand le portefeuille est allumé. Les soldes restent visibles.', keys: ['recharge', 'internal', 'withdrawal'], icon: <Wallet /> },
 ];
 
 const PROVIDER_STATE = { closed: { label: 'Opérationnel', tone: 'success' }, 'half-open': { label: 'Test de reprise', tone: 'warning' }, open: { label: 'Disjoncteur ouvert', tone: 'danger' } } as const;
@@ -51,8 +51,9 @@ export function AdminControls() {
 
   function toggle(key: SwitchKey, enabled: boolean) {
     // Couper un service (ou activer la maintenance) se confirme : effet immédiat pour tous les clients.
+    // Le portefeuille (monnaie électronique, BCEAO) se confirme dans les deux sens.
     const cutting = key === 'maintenance' ? enabled : !enabled;
-    if (cutting) setConfirm({ key, enabled });
+    if (cutting || key === 'wallet') setConfirm({ key, enabled });
     else void apply(key, { enabled, message: draft![key].message });
   }
 
@@ -93,6 +94,15 @@ export function AdminControls() {
     <>
       <Header title="Interrupteurs & services" subtitle={report.updatedAt ? `Dernière modification : ${formatDateTime(report.updatedAt)} UTC` : 'Tous les services sont dans leur état par défaut.'} />
 
+      <Panel
+        className={cx(s.masterPanel, !c.wallet.enabled && s.masterOff)}
+        title="Portefeuille Interne (Solde ViraChap) — Contrôle Maître"
+        hint="Allumé ou coupé pour tous les clients, sans redéployer. Le Pont Direct, les liens « Payez-moi » et le paiement QR ne sont jamais concernés."
+        action={c.wallet.enabled ? <Pill tone="success">Activé</Pill> : <Pill tone="danger">Coupé</Pill>}
+      >
+        <div className={s.switchList}>{row('wallet', <Wallet />)}</div>
+      </Panel>
+
       <Panel className={cx(c.maintenance.enabled && s['danger-zone'])} title="Maintenance globale" hint="Les opérations déjà en cours se terminent normalement.">
         <div className={s.switchList}>{row('maintenance', <Power />)}</div>
       </Panel>
@@ -123,11 +133,15 @@ export function AdminControls() {
         </Panel>
       </div>
 
-      <Sheet open={!!confirm} onClose={() => setConfirm(null)} title={confirm?.key === 'maintenance' ? 'Activer la maintenance ?' : `Couper « ${confirm ? SWITCH_LABEL[confirm.key].title : ''} » ?`} locked={!!busy}>
+      <Sheet open={!!confirm} onClose={() => setConfirm(null)} title={confirm?.key === 'wallet' ? (confirm.enabled ? 'Activer le portefeuille ViraChap ?' : 'Couper le portefeuille ViraChap ?') : confirm?.key === 'maintenance' ? 'Activer la maintenance ?' : `Couper « ${confirm ? SWITCH_LABEL[confirm.key].title : ''} » ?`} locked={!!busy}>
         {confirm && (
           <div className={s.form}>
             <p className={s.warnBox}>
-              {confirm.key === 'maintenance'
+              {confirm.key === 'wallet'
+                ? confirm.enabled
+                  ? 'Le portefeuille réapparaît immédiatement chez tous les clients : solde, recharge, envois internes et retraits. Vérifiez que l’activité est autorisée (monnaie électronique, BCEAO).'
+                  : 'La carte ViraChap, la recharge, les envois internes et les retraits disparaissent immédiatement de l’appli. Les soldes sont conservés tels quels ; les opérations déjà lancées se terminent.'
+                : confirm.key === 'maintenance'
                 ? 'Plus aucun client ne pourra lancer d’opération (envoi, recharge, retrait, paiement) jusqu’à la désactivation.'
                 : 'Les nouvelles opérations de ce service seront refusées immédiatement avec le message ci-dessous.'}
             </p>

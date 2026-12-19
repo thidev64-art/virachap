@@ -838,3 +838,7 @@ textarea.field { height: auto; min-height: 76px; padding: 10px 12px; resize: ver
 /* Fenêtres (Sheet) ouvertes depuis /admin : rendues hors du cadre, mêmes règles sans barre de défilement. */
 :global(body):has(.shell) * { scrollbar-width: none; }
 :global(body):has(.shell) *::-webkit-scrollbar { display: none; }
+
+/* Contrôle maître du portefeuille interne */
+.masterPanel { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c-success, #34c759) 45%, transparent); }
+.masterOff { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c-danger) 55%, transparent); }

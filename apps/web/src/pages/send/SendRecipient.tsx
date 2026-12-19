@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { ArrowDownUp, ArrowRight, TriangleAlert, Zap } from '../../design-system/icons';
 import { cx } from '../../lib/cx';
 import { useInternalBalance } from '../../state/features';
+import { feeShort, usePricing } from '../../state/platform';
 import w from '../wallet/wallet.module.css';
 import { api } from '../../api';
 import { Page } from '../../app/Page';
@@ -47,6 +48,7 @@ export function SendRecipient() {
   const to = otherNetwork(from);
   const { source, options } = useSource(from);
   const vcOn = useInternalBalance();
+  const pricing = usePricing();
 
   const recipientMsisdn = mode === 'phone' ? normalizeMsisdn(draft.recipient) : null;
   const trust = useRecipientCheck(recipientMsisdn);
@@ -80,7 +82,7 @@ export function SendRecipient() {
           <button type="button" className={w.choiceItem} onClick={() => navigate('/portefeuille/envoyer')}>
             Vers un compte ViraChap
             <span className={w.choiceBadge}>
-              <Zap aria-hidden /> Instantané • 1 %
+              <Zap aria-hidden /> Instantané • {feeShort(pricing.fees.internal)}
             </span>
           </button>
           <button type="button" className={cx(w.choiceItem, w.choiceOn)} aria-pressed>

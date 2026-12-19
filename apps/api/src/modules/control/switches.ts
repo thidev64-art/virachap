@@ -7,13 +7,15 @@ import type { Network } from '../../config/networks.js';
 import { AppError } from '../../lib/errors.js';
 import type { Controls, PlatformSettings } from './settings.js';
 
-export type Service = 'bridge' | 'recharge' | 'internal' | 'withdrawal';
+export type Service = 'bridge' | 'recharge' | 'internal' | 'withdrawal' | 'merchantQr' | 'wallet';
 
 const SERVICE_LABEL: Record<Service, string> = {
   bridge: 'Le transfert entre opérateurs',
   recharge: 'La recharge du solde',
   internal: 'L’envoi entre comptes ViraChap',
   withdrawal: 'Le retrait vers Mobile Money',
+  merchantQr: 'Le paiement par QR code',
+  wallet: 'Le portefeuille ViraChap',
 };
 const NETWORK_LABEL: Record<Network, string> = { TMONEY: 'T-Money', FLOOZ: 'Flooz' };
 const networkKey = (n: Network): 'tmoney' | 'flooz' => (n === 'TMONEY' ? 'tmoney' : 'flooz');
@@ -44,6 +46,8 @@ export function publicStatus(s: PlatformSettings) {
   return {
     maintenance: { enabled: c.maintenance.enabled, message: c.maintenance.enabled ? c.maintenance.message || MAINTENANCE_DEFAULT : null },
     networks: { TMONEY: sw(c.tmoney), FLOOZ: sw(c.flooz) },
-    services: { bridge: sw(c.bridge), recharge: sw(c.recharge), internal: sw(c.internal), withdrawal: sw(c.withdrawal) },
+    services: { bridge: sw(c.bridge), recharge: sw(c.recharge), internal: sw(c.internal), withdrawal: sw(c.withdrawal), merchantQr: sw(c.merchantQr), wallet: sw(c.wallet) },
+    /** Portefeuille interne (solde ViraChap) : l'appli cache tout ce qui s'y rapporte quand il est coupé. */
+    internalBalanceEnabled: c.wallet.enabled,
   };
 }

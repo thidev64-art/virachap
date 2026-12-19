@@ -27,9 +27,24 @@ const EnvSchema = z.object({
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
-  TRUST_PROXY: bool(false),
+  /**
+   * Relais devant l'API dont on croit l'en-tête X-Forwarded-For (IP réelle pour les limites par IP).
+   * false (défaut) ; true = tous (déconseillé) ; un nombre = ce nombre de relais. Vercel → Fly.io : 2.
+   */
+  TRUST_PROXY: z
+    .string()
+    .optional()
+    .transform((v, c) => {
+      if (v === undefined || v === '' || v === 'false' || v === '0') return false;
+      if (v === 'true' || v === '1') return v === 'true' ? true : 1;
+      if (/^\d+$/.test(v)) return Number(v);
+      c.addIssue({ code: 'custom', message: 'TRUST_PROXY : true, false ou un nombre de relais' });
+      return z.NEVER;
+    }),
 
   DATABASE_URL: optionalSecret,
+  /** Certificat racine PEM de PostgreSQL (Supabase : « SSL certificate » du projet) pour une connexion TLS vérifiée. */
+  DATABASE_CA_CERT: optionalSecret,
   /** PGlite data directory (dev only). "memory" = in-memory. */
   PGLITE_DIR: z.string().optional(),
 
@@ -76,7 +91,18 @@ const EnvSchema = z.object({
   RATE_LIMIT_ENABLED: bool(true),
   /** Portefeuille interne (solde ViraChap). Désactivé par défaut : émettre de la monnaie électronique demande un agrément BCEAO. */
   ENABLE_INTERNAL_BALANCE: bool(false),
-  SMS_PROVIDER: z.enum(['console']).default('console'),
+  /** Passerelle SMS : mock (dev/tests, aucun crédit consommé) ou smspro (SMSPro Africa). "console" = ancien nom de mock. */
+  SMS_PROVIDER: z
+    .enum(['mock', 'console', 'smspro'])
+    .default('mock')
+    .transform((v) => (v === 'console' ? 'mock' : v)),
+  SMSPRO_API_KEY: optionalSecret,
+  SMSPRO_SENDER_ID: z.string().min(1).max(11).default('ViraChap'),
+  SMSPRO_API_URL: z.string().url().default('https://api.smspro.africa/v1/send'),
+  /** Coût d'un SMS (1 segment) en FCFA, pour le suivi /admin. */
+  SMS_COST_FCFA: z.coerce.number().int().min(0).default(12),
+  /** Plafond de demandes de code par adresse IP et par heure (appliqué quand RATE_LIMIT_ENABLED). 0 = désactivé. */
+  SMS_MAX_PER_IP_HOUR: z.coerce.number().int().min(0).default(15),
   /** Tableau de bord /admin : numéros (format +228...) et identifiants d'utilisateurs administrateurs. */
   ADMIN_PHONES: csv,
   ADMIN_USER_IDS: csv,
@@ -134,6 +160,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     if (!e.PUBLIC_API_URL.startsWith('https://')) problems.push('PUBLIC_API_URL must be https in production');
     if (!e.VAPID_PUBLIC_KEY || !e.VAPID_PRIVATE_KEY) problems.push('VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY are required in production (push notifications)');
     if (!e.VAPID_SUBJECT || !/^(mailto:|https:\/\/)/.test(e.VAPID_SUBJECT)) problems.push('VAPID_SUBJECT must be a mailto: or https:// URL');
+    if (e.SMS_PROVIDER === 'smspro' && !e.SMSPRO_API_KEY) problems.push('SMSPRO_API_KEY is required when SMS_PROVIDER=smspro');
     if (e.PROVIDERS.includes('moneroo')) {
       if (!e.MONEROO_SECRET_KEY) problems.push('MONEROO_SECRET_KEY missing');
       if (!e.MONEROO_WEBHOOK_SECRET || e.MONEROO_WEBHOOK_SECRET.length < 16) problems.push('MONEROO_WEBHOOK_SECRET missing/weak');

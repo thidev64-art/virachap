@@ -33,7 +33,7 @@ const PERIODS: Array<{ value: Period; label: string }> = [
   { value: '30d', label: '30j' },
   { value: 'all', label: 'Tout' },
 ];
-const SOURCES: RevenueSource[] = ['bridge', 'recharge', 'internal', 'withdrawal'];
+const SOURCES: RevenueSource[] = ['bridge', 'merchantQr', 'recharge', 'internal', 'withdrawal'];
 const TYPES: AdminTxType[] = ['P2P', 'REQUEST', 'MERCHANT', 'RECHARGE', 'INTERNAL_TRANSFER', 'WITHDRAWAL'];
 const BRIDGE_TYPES = new Set<AdminTxType>(['P2P', 'MERCHANT', 'REQUEST']);
 const SERVICE_KEYS = ['tmoney', 'flooz', 'bridge', 'recharge', 'internal', 'withdrawal'] as const;

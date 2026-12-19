@@ -119,7 +119,7 @@ export async function balanceView(ctx: AppContext, userId: string) {
 export async function transactionView(ctx: AppContext, r: BalanceTxRow, viewerBalanceId: string, profiles?: Map<string, PublicProfile>) {
   // Envoi interne reçu (une recharge entre aussi sur le solde, mais c'est le client qui en paie les frais).
   const incoming = r.type === 'INTERNAL_TRANSFER' && r.receiverBalanceId === viewerBalanceId && r.senderBalanceId !== viewerBalanceId;
-  const meta = (r.metadata ?? {}) as { network?: Network; msisdn?: string; note?: string; counterpartyUserId?: string; senderUserId?: string };
+  const meta = (r.metadata ?? {}) as { network?: Network; msisdn?: string; note?: string; counterpartyUserId?: string; senderUserId?: string; refundedTransferId?: string; refundedReference?: string };
   const counterpartyId = r.type === 'INTERNAL_TRANSFER' ? (incoming ? meta.senderUserId : meta.counterpartyUserId) : undefined;
   const counterparty = counterpartyId ? ((profiles ?? (await profilesById(ctx.db, [counterpartyId]))).get(counterpartyId) ?? null) : null;
   let paymentUrl: string | null = null;
@@ -133,7 +133,7 @@ export async function transactionView(ctx: AppContext, r: BalanceTxRow, viewerBa
     type: r.type,
     status: r.status,
     /** IN : argent ajouté au solde (recharge, envoi reçu). OUT : argent sorti (envoi, retrait). */
-    direction: r.type === 'RECHARGE' || incoming ? ('IN' as const) : ('OUT' as const),
+    direction: r.type === 'RECHARGE' || r.type === 'SUPPORT_REFUND' || incoming ? ('IN' as const) : ('OUT' as const),
     amount: r.amount,
     // Le bénéficiaire d'un envoi interne ne paie rien : il voit seulement ce qu'il a reçu.
     fee: incoming ? 0 : r.fee,
@@ -143,7 +143,9 @@ export async function transactionView(ctx: AppContext, r: BalanceTxRow, viewerBa
     msisdn: meta.msisdn ?? null,
     counterparty,
     note: meta.note ?? null,
-    transferId: r.transferId,
+    // Remboursement support : l'opération remboursée (lien vers son détail dans l'appli).
+    transferId: r.transferId ?? meta.refundedTransferId ?? null,
+    ...(r.type === 'SUPPORT_REFUND' ? { refundedReference: meta.refundedReference ?? null } : {}),
     externalProviderRef: r.externalProviderRef,
     paymentUrl,
     createdAt: r.createdAt.toISOString(),

@@ -1,5 +1,5 @@
 import { and, desc, eq, gte, inArray, lt, notInArray, or, sql } from 'drizzle-orm';
-import { computeFee, MERCHANT_FEE_SCHEDULE, QUOTE_TTL_MS } from '../../config/fees.js';
+import { computeFee, QUOTE_TTL_MS } from '../../config/fees.js';
 import { detectNetwork, type Network } from '../../config/networks.js';
 import type { AppContext } from '../../context.js';
 import type { Tx } from '../../db/index.js';
@@ -51,15 +51,15 @@ export async function createQuote(
   settings?: PlatformSettings,
 ) {
   const s = settings ?? (await ctx.settings.get());
-  assertOpen(s, 'bridge', [input.from, input.to]);
+  assertOpen(s, merchant ? 'merchantQr' : 'bridge', [input.from, input.to]);
   checkAmountLimits(input.amount, s.limits);
   const recipientNetwork = detectNetwork(input.recipientMsisdn);
   if (recipientNetwork !== input.to) {
     throw badRequest('NETWORK_MISMATCH', 'Le numéro du destinataire ne correspond pas au réseau choisi');
   }
   const db = tx ?? ctx.db;
-  const base = computeFee(input.amount, merchant ? MERCHANT_FEE_SCHEDULE : scheduleOf(s.fees.bridge));
-  // Code promo : réduction des frais ViraChap seulement (un paiement marchand n'a pas de frais).
+  const base = computeFee(input.amount, scheduleOf(merchant ? s.fees.merchantQr : s.fees.bridge));
+  // Code promo : réduction des frais ViraChap du pont seulement (pas sur un paiement marchand).
   const priced = merchant ? { fee: base, discount: 0, promo: null } : await priceWithPromo(db, base, input.promoCode, userId, 'bridge');
   const fee = priced.fee;
   const total = input.amount + fee;
@@ -167,7 +167,7 @@ export async function createTransfer(ctx: AppContext, a: CreateTransferArgs): Pr
       assertOpen(settings, 'recharge', [q.fromNetwork]);
       checkAmountLimits(q.amount, { minAmount: settings.limits.rechargeMin, maxPerTransaction: settings.limits.maxPerTransaction });
     } else {
-      assertOpen(settings, 'bridge', [q.fromNetwork, q.toNetwork]);
+      assertOpen(settings, q.type === 'MERCHANT' ? 'merchantQr' : 'bridge', [q.fromNetwork, q.toNetwork]);
       checkAmountLimits(q.amount, settings.limits);
     }
     if ((await usedToday(tx, a.userId)) + q.total > settings.limits.maxPerDay) throw dailyLimitError();

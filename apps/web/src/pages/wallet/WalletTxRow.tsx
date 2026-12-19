@@ -16,7 +16,9 @@ export function WalletTxRow({ tx, onClick }: { tx: WalletTx; onClick?: () => voi
   const failed = tx.status === 'FAILED';
   const st = WALLET_STATUS[tx.status];
   const sub =
-    tx.type === 'INTERNAL_TRANSFER'
+    tx.type === 'SUPPORT_REFUND'
+      ? 'Crédité par le support'
+      : tx.type === 'INTERNAL_TRANSFER'
       ? `${isIn ? 'Reçu' : 'Envoyé'} · ViraChap`
       : tx.network
         ? `${tx.type === 'RECHARGE' ? 'Depuis' : 'Vers'} ${NETWORK_META[tx.network].label}`
@@ -74,6 +76,9 @@ export function WalletTxDetail({ tx }: { tx: WalletTx }) {
         {(!isIn || tx.type === 'RECHARGE') && <div><dt>Frais ViraChap</dt><dd>{formatAmount(tx.fee)}</dd></div>}
         {(!isIn || tx.type === 'RECHARGE') && <div className={s.recapTotal}><dt>Total</dt><dd>{formatAmount(tx.total)}</dd></div>}
         <div><dt>{tx.type === 'WITHDRAWAL' ? 'Montant reçu' : isIn ? 'Ajouté au solde' : 'Montant reçu'}</dt><dd className={w.received}>{formatAmount(tx.amount)}</dd></div>
+        {tx.type === 'SUPPORT_REFUND' && (
+          <div><dt>Motif</dt><dd>Remboursement d’une opération non aboutie{tx.refundedReference ? ` (${tx.refundedReference})` : ''}</dd></div>
+        )}
         {tx.note && <div><dt>Note</dt><dd>{tx.note}</dd></div>}
         <div><dt>Date</dt><dd>{formatDateTime(tx.createdAt)}</dd></div>
         <div><dt>Référence</dt><dd className="tabular">{tx.reference}</dd></div>
@@ -83,7 +88,7 @@ export function WalletTxDetail({ tx }: { tx: WalletTx }) {
           Confirmer le paiement
         </Button>
       )}
-      {tx.transferId && (
+      {tx.transferId && tx.type !== 'SUPPORT_REFUND' && (
         <Link to={`/portefeuille/suivi/${tx.transferId}`} className={w.trackLink}>
           Voir le suivi détaillé
         </Link>

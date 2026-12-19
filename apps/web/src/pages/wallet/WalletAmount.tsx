@@ -9,7 +9,8 @@ import { haptic } from '../../lib/haptics';
 import { useDebounced } from '../../lib/hooks';
 import { uuid } from '../../lib/id';
 import { applyAmountKey } from '../../lib/keypad';
-import { WALLET_FEES, WALLET_MAX } from '../../lib/wallet';
+import { ServiceNotice, useClosedReason } from '../../app/PlatformNotices';
+import { feeLabel, usePricing } from '../../state/platform';
 import s from '../send/send.module.css';
 import w from './wallet.module.css';
 
@@ -41,7 +42,11 @@ export interface WalletAmountProps {
 /** Saisie du montant + frais en direct + récapitulatif transparent (+ PIN) pour les opérations du solde. */
 export function WalletAmount(props: WalletAmountProps) {
   const { op, balance } = props;
-  const min = WALLET_FEES[op].minAmount;
+  // Tarifs et plafonds en vigueur (réglés dans /admin → Tarifs & Plafonds).
+  const pricing = usePricing();
+  const min = op === 'recharge' ? pricing.limits.rechargeMin : op === 'internal' ? pricing.limits.internalMin : pricing.limits.withdrawalMin;
+  const WALLET_MAX = pricing.limits.maxPerTransaction;
+  const closed = useClosedReason(op);
   const [raw, setRaw] = useState('');
   const amount = parseInt(raw || '0', 10);
   const debounced = useDebounced(amount, 300);
@@ -70,13 +75,13 @@ export function WalletAmount(props: WalletAmountProps) {
     return () => {
       alive = false;
     };
-  }, [debounced, op, min]);
+  }, [debounced, op, min, WALLET_MAX]);
 
   const fresh = preview && preview.amount === amount ? preview : null;
   const tooLow = amount > 0 && amount < min;
   const tooHigh = amount > WALLET_MAX;
   const short = fresh && balance != null && fresh.total > balance;
-  const canContinue = !!fresh && !tooLow && !tooHigh && !short && props.ready;
+  const canContinue = !!fresh && !tooLow && !tooHigh && !short && !closed && props.ready;
 
   const onKey = (k: Parameters<typeof applyAmountKey>[1]) => {
     const r = applyAmountKey(raw, k, { maxDigits: 6 });
@@ -109,6 +114,8 @@ export function WalletAmount(props: WalletAmountProps) {
     <Page title={props.title} back={props.back} className={s.amountPage}>
       {props.header}
 
+      <ServiceNotice service={op} />
+
       <div className={s.amountZone}>
         <div key={rejected} className={cx(s.amountWrap, rejected > 0 && s.reject)}>
           <AmountDisplay amount={amount} size="xl" cursor placeholder />
@@ -121,7 +128,7 @@ export function WalletAmount(props: WalletAmountProps) {
           ) : previewError ? (
             <span className={s.quoteErr}>{previewError}</span>
           ) : amount === 0 ? (
-            <span>Frais ViraChap : {WALLET_FEES[op].label}</span>
+            <span>Frais ViraChap : {feeLabel(pricing.fees[op])}</span>
           ) : loading || !fresh ? (
             <Skeleton width={220} height={14} />
           ) : short ? (

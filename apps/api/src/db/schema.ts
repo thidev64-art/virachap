@@ -440,7 +440,8 @@ export const balances = pgTable(
   (t) => [check('balances_non_negative_ck', sql`${t.balance} >= 0`)],
 );
 
-export const BALANCE_TX_TYPES = ['RECHARGE', 'INTERNAL_TRANSFER', 'WITHDRAWAL'] as const;
+/** SUPPORT_REFUND : remboursement décidé par le support, crédité sur le solde (ligne visible dans l'historique). */
+export const BALANCE_TX_TYPES = ['RECHARGE', 'INTERNAL_TRANSFER', 'WITHDRAWAL', 'SUPPORT_REFUND'] as const;
 export const BALANCE_TX_STATUSES = ['PENDING', 'COMPLETED', 'FAILED'] as const;
 
 /**
@@ -665,5 +666,34 @@ export const promoRedemptions = pgTable(
   (t) => [
     uniqueIndex('promo_redemptions_user_uq').on(t.promoCodeId, t.userId).where(sql`${t.status} = 'ACTIVE'`),
     index('promo_redemptions_transfer_idx').on(t.transferId),
+  ],
+);
+
+export const SMS_STATUSES = ['PENDING', 'SENT', 'FAILED'] as const;
+export type SmsStatus = (typeof SMS_STATUSES)[number];
+
+/** Journal des SMS envoyés (coûts, taux de succès, limite par IP). Numéro masqué + empreinte, jamais en clair. */
+export const smsLogs = pgTable(
+  'sms_logs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    phoneMasked: text('phone_masked').notNull(),
+    phoneHash: text('phone_hash').notNull(),
+    ipHash: text('ip_hash'),
+    provider: text('provider').notNull(),
+    purpose: text('purpose').notNull().default('OTP'),
+    status: text('status', { enum: SMS_STATUSES }).notNull().default('PENDING'),
+    errorCode: text('error_code'),
+    providerMessageId: text('provider_message_id'),
+    segments: integer('segments').notNull().default(1),
+    costFcfa: integer('cost_fcfa').notNull().default(0),
+    createdAt: createdAt(),
+    completedAt: ts('completed_at'),
+  },
+  (t) => [
+    index('sms_logs_created_idx').on(t.createdAt),
+    index('sms_logs_ip_created_idx').on(t.ipHash, t.createdAt),
+    index('sms_logs_provider_created_idx').on(t.provider, t.createdAt),
+    check('sms_logs_cost_ck', sql`${t.costFcfa} >= 0 and ${t.segments} >= 1`),
   ],
 );

@@ -17,6 +17,7 @@ import { useWallet } from '../wallet/useWallet';
 import { WalletTxDetail, WalletTxRow } from '../wallet/WalletTxRow';
 import { isBridge, mergeActivity, type Activity } from '../../lib/activity';
 import { draftForPhone, draftForUser } from '../send/recipient';
+import { AnnouncementBanner } from '../../app/PlatformNotices';
 import s from './Home.module.css';
 
 function greeting(): string {
@@ -144,6 +145,9 @@ export function Home() {
         {vcOn ? <Tile to="/portefeuille" icon={<WalletIcon />} label="Portefeuille" /> : <Tile to="/profil" icon={<Cardholder />} label="Mes numéros" />}
         <Tile to="/historique" icon={<History />} label="Historique" />
       </nav>
+
+      {/* Annonces actives (réglées dans /admin), fermables */}
+      <AnnouncementBanner />
 
       {/* Pseudo pas encore créé */}
       {me && !me.username && !nudgeHidden && (

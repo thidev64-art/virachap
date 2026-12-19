@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useAsync } from '../../lib/hooks';
-import { LIMITS } from '../../lib/transfer';
+import { usePricing } from '../../state/platform';
 import { useNavigate } from 'react-router';
 import { ChartBars, ChevronRight, KeyRound, Monitor, Moon, Palette, Plus, Star, Store, Sun, Trash2 } from '../../design-system/icons';
 import { api, errorMessage, USE_MOCK, type Wallet } from '../../api';
@@ -101,7 +101,8 @@ export function Profile() {
       .filter((t) => mine.has(t.sourceMsisdn) && new Date(t.createdAt) >= start && t.status !== 'FAILED' && t.status !== 'REFUNDED')
       .reduce((sum, t) => sum + t.total, 0);
   }, [recent.data, mine]);
-  const limits = { ...LIMITS, usedToday };
+  const { limits: live } = usePricing();
+  const limits = { min: live.minAmount, perTransaction: live.maxPerTransaction, daily: live.maxPerDay, usedToday };
   const used = limits ? Math.min(100, (limits.usedToday / limits.daily) * 100) : 0;
 
   return (

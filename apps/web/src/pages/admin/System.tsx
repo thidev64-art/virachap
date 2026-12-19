@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { adminApi, AUDIT_LABEL, type FeeSummary } from '../../api/admin';
+import { adminApi, AUDIT_LABEL, type FeeSummary, type SmsReport } from '../../api/admin';
 import { Button } from '../../design-system';
 import { CircleAlert, CircleCheck, RefreshCw } from '../../design-system/icons';
 import { cx } from '../../lib/cx';
 import { formatAmount, formatNumber, formatPhone } from '../../lib/format';
 import s from './admin.module.css';
-import { formatBytes, formatDateTime, formatDuration, Header, Loading, Panel, Pill, useLoad } from './ui';
+import { formatBytes, formatDateTime, formatDuration, Header, Loading, Panel, pct, Pill, useLoad } from './ui';
 
 const TABLE_LABEL: Record<string, string> = {
   users: 'Utilisateurs',
@@ -30,16 +30,24 @@ const fee = (f: FeeSummary) =>
 
 export function AdminSystem() {
   const { data: r, error, reload, loading } = useLoad(() => adminApi.system(), []);
-  // Rafraîchi toutes les 30 s (mémoire, uptime, paiements bloqués).
+  const sms = useLoad(() => adminApi.sms(), []);
+  const reloadSms = sms.reload;
+  // Rafraîchi toutes les 30 s (mémoire, uptime, paiements bloqués, SMS).
   useEffect(() => {
-    const id = window.setInterval(() => void reload(), 30_000);
+    const id = window.setInterval(() => {
+      void reload();
+      void reloadSms();
+    }, 30_000);
     return () => window.clearInterval(id);
-  }, [reload]);
+  }, [reload, reloadSms]);
 
   return (
     <>
       <Header title="Système & ressources" subtitle="Consommation réelle de la base et du serveur, santé des paiements, configuration active.">
-        <Button size="sm" variant="secondary" icon={<RefreshCw />} loading={loading} onClick={() => void reload()}>
+        <Button size="sm" variant="secondary" icon={<RefreshCw />} loading={loading} onClick={() => {
+            void reload();
+            void sms.reload();
+          }}>
           Actualiser
         </Button>
       </Header>
@@ -78,6 +86,8 @@ export function AdminSystem() {
               </dl>
             )}
           </Panel>
+
+          <SmsPanel data={sms.data} error={sms.error} onRetry={sms.reload} />
 
           <div className={s.grid2}>
             <Panel title="Base de données" hint={r.database.kind === 'pglite' ? 'PGlite (développement)' : 'PostgreSQL'}>
@@ -177,11 +187,88 @@ export function AdminSystem() {
   );
 }
 
-function Metric({ label, value, bad }: { label: string; value: string; bad?: boolean }) {
+const SMS_PROVIDER_LABEL: Record<string, string> = { smspro: 'SMSPro Africa', mock: 'Mode test (aucun SMS envoyé)' };
+const SMS_STATUS: Record<SmsReport['recent'][number]['status'], { label: string; tone: 'success' | 'danger' | 'warning' }> = {
+  SENT: { label: 'Envoyé', tone: 'success' },
+  FAILED: { label: 'Échec', tone: 'danger' },
+  PENDING: { label: 'En cours', tone: 'warning' },
+};
+
+/** Codes de connexion envoyés par SMS : volumes, coût du mois, taux de succès, derniers envois. */
+function SmsPanel({ data, error, onRetry }: { data: SmsReport | null | undefined; error?: string | null; onRetry: () => void }) {
+  if (!data) {
+    return (
+      <Panel title="SMS de connexion">
+        <Loading error={error} onRetry={onRetry} />
+      </Panel>
+    );
+  }
+  const down = data.failureStreak >= data.alertThreshold;
+  const name = SMS_PROVIDER_LABEL[data.provider] ?? data.provider;
+  return (
+    <Panel
+      title="SMS de connexion"
+      hint={`${name} · ${formatAmount(data.costPerSms)} par SMS · jours et mois en UTC`}
+      action={
+        down ? (
+          <Pill tone="danger" icon={<CircleAlert />}>
+            {formatNumber(data.failureStreak)} échecs d’affilée
+          </Pill>
+        ) : data.live ? (
+          <Pill tone="success" icon={<CircleCheck />}>
+            Envoi réel
+          </Pill>
+        ) : (
+          <Pill tone="warning">Mode test</Pill>
+        )
+      }
+    >
+      <div className={s.grid4}>
+        <Metric label="Envoyés aujourd’hui" value={formatNumber(data.today.sent)} sub={data.today.failed ? `${formatNumber(data.today.failed)} échec${data.today.failed > 1 ? 's' : ''}` : undefined} />
+        <Metric label="Envoyés ce mois-ci" value={formatNumber(data.month.sent)} sub={data.month.failed ? `${formatNumber(data.month.failed)} échec${data.month.failed > 1 ? 's' : ''}` : undefined} />
+        <Metric label="Coût SMS du mois" value={formatAmount(data.month.cost)} />
+        <Metric label="Taux de succès (mois)" value={pct(data.month.successRate)} bad={data.month.successRate !== null && data.month.successRate < 90} />
+      </div>
+      {data.recent.length === 0 ? (
+        <p className={s.empty}>Aucun SMS envoyé pour l’instant.</p>
+      ) : (
+        <div className={s.tableWrap} style={{ marginTop: 14 }}>
+          <table className={s.table}>
+            <thead>
+              <tr>
+                <th>Date (UTC)</th>
+                <th>Numéro</th>
+                <th>Statut</th>
+                <th>Coût</th>
+                <th>Référence / erreur</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.recent.slice(0, 8).map((m) => (
+                <tr key={m.id}>
+                  <td className={cx(s.num, s.nowrap)}>{formatDateTime(m.createdAt)}</td>
+                  <td className={cx(s.num, s.nowrap)}>{m.phone}</td>
+                  <td>
+                    <Pill tone={SMS_STATUS[m.status].tone}>{SMS_STATUS[m.status].label}</Pill>
+                  </td>
+                  <td className={cx(s.num, s.nowrap)}>{formatAmount(m.costFcfa)}</td>
+                  <td className={s.num}>{m.errorCode ?? m.providerMessageId ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+function Metric({ label, value, bad, sub }: { label: string; value: string; bad?: boolean; sub?: string }) {
   return (
     <div className={s.kpi}>
       <span className={s.kpiLabel}>{label}</span>
       <span className={cx(s.kpiValue, bad && s.neg)}>{value}</span>
+      {sub && <span className={s.kpiSub}>{sub}</span>}
     </div>
   );
 }

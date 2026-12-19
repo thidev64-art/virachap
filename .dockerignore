@@ -1,0 +1,20 @@
+# Contexte Docker = racine du dépôt (voir apps/api/Dockerfile). Rien de secret ni de lourd.
+**/node_modules
+**/dist
+**/build
+**/coverage
+**/.env
+**/.env.*
+!**/.env.example
+**/.data
+**/.pglite
+**/data
+**/*.log
+**/*.tsbuildinfo
+.git
+.claude
+.vscode
+docs
+apps/web
+!apps/web/package.json
+apps/api/test

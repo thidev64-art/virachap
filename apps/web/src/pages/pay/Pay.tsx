@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Camera, CameraOff, Keyboard, Store } from '../../design-system/icons';
 import { api, ApiError, errorMessage } from '../../api';
-import { LIMITS } from '../../lib/transfer';
+import { ServiceNotice, useClosedReason } from '../../app/PlatformNotices';
+import { feeOf, usePricing } from '../../state/platform';
 import { Page } from '../../app/Page';
 import { AmountDisplay, Badge, Button, Input, NumericKeypad, PinPad, SegmentedControl, Sheet } from '../../design-system';
 import { cx } from '../../lib/cx';
@@ -136,6 +137,10 @@ export function Pay() {
   const idem = useRef(uuid());
   const source = wallets.find((w) => w.id === sourceId) ?? wallets[0];
   const value = parseInt(amount || '0', 10);
+  // Frais du paiement QR (réglés dans /admin), payés par le client : le marchand reçoit le montant exact.
+  const pricing = usePricing();
+  const qrFee = value > 0 ? feeOf(pricing.fees.merchantQr, value) : 0;
+  const qrClosed = useClosedReason('merchantQr', [source?.network]);
   const expired = merchant ? merchant.expiresAt.getTime() < Date.now() : false;
 
   const pickMerchant = (p: ParsedMerchantQr) => {
@@ -211,9 +216,20 @@ export function Pay() {
           </span>
         </span>
       </div>
+      <ServiceNotice service="merchantQr" networks={[source?.network]} />
       <div className={send.amountZone}>
         <AmountDisplay amount={value} size="xl" cursor={!merchant.amount} placeholder />
-        <p className={send.quote}>{merchant.amount ? 'Montant fixé par le marchand · sans frais' : 'Sans frais pour vous'}</p>
+        <p className={send.quote}>
+          {value > 0 ? (
+            <>
+              Frais <b>{formatAmount(qrFee)}</b> · Total débité <b>{formatAmount(value + qrFee)}</b>
+            </>
+          ) : merchant.amount ? (
+            'Montant fixé par le marchand'
+          ) : (
+            'Frais affichés avant confirmation'
+          )}
+        </p>
         {pinError && !pinOpen && <p className={send.quoteErr}>{pinError}</p>}
       </div>
       {wallets.length > 1 && (
@@ -227,15 +243,15 @@ export function Pay() {
         />
       )}
       {!merchant.amount && (
-        <NumericKeypad onKey={(k) => setAmount((a) => applyAmountKey(a, k, { maxDigits: 7, max: LIMITS.perTransaction }).value)} className={send.keypad} captureKeyboard={!pinOpen} />
+        <NumericKeypad onKey={(k) => setAmount((a) => applyAmountKey(a, k, { maxDigits: 7, max: pricing.limits.maxPerTransaction }).value)} className={send.keypad} captureKeyboard={!pinOpen} />
       )}
       <div className={send.cta}>
-        <Button size="lg" block disabled={value < LIMITS.min || !source || expired} onClick={() => { setPinError(null); setPinOpen(true); }}>
+        <Button size="lg" block disabled={value < pricing.limits.minAmount || !source || expired || !!qrClosed} onClick={() => { setPinError(null); setPinOpen(true); }}>
           {value ? `Payer ${formatAmount(value)}` : 'Payer'}
         </Button>
       </div>
       <Sheet open={pinOpen} onClose={() => setPinOpen(false)} locked={busy}>
-        <PinPad title="Confirmez le paiement" subtitle={`${formatAmount(value)} au marchand`} onComplete={pay} error={pinError} busy={busy} />
+        <PinPad title="Confirmez le paiement" subtitle={`${formatAmount(value)} au marchand · ${formatAmount(value + qrFee)} débités`} onComplete={pay} error={pinError} busy={busy} />
       </Sheet>
     </Page>
   );

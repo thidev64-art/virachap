@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { BrandMark, Wordmark } from '../design-system';
 import { useAuth } from '../state/auth';
+import { useInternalBalance } from '../state/features';
 import s from './guards.module.css';
 
 export const ONBOARDING_KEY = 'vc.onboarded';
@@ -33,5 +34,13 @@ export function RedirectIfAuthed({ children }: { children: ReactNode }) {
   const { status } = useAuth();
   if (status === 'loading') return <Splash />;
   if (status === 'authenticated') return <Navigate to="/" replace />;
+  return <>{children}</>;
+}
+
+/** Portefeuille ViraChap coupé depuis /admin : ses écrans renvoient vers l'accueil (rien n'est perdu côté serveur). */
+export function RequireWallet({ children }: { children: ReactNode }) {
+  const on = useInternalBalance();
+  if (on === undefined) return <Splash />;
+  if (!on) return <Navigate to="/" replace />;
   return <>{children}</>;
 }

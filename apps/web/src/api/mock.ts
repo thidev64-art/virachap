@@ -346,12 +346,13 @@ export function createMockApi(): ApiClient {
   function makeQuote(s: Session, amount: number, from: Network, to: Network, recipientMsisdn: string, merchant = false, user: PublicProfile | null = null): Quote {
     if (!Number.isInteger(amount) || amount < 100) fail(400, 'AMOUNT_TOO_LOW');
     if (amount > LIMITS.perTransaction) fail(400, 'AMOUNT_TOO_HIGH');
-    if (usedToday() + amount + (merchant ? 0 : computeFee(amount)) > LIMITS.daily) fail(422, 'DAILY_LIMIT_EXCEEDED');
+    // Paiement QR : même barème par défaut que le pont (7 % + 50 FCFA, payés par le client).
+    if (usedToday() + amount + computeFee(amount) > LIMITS.daily) fail(422, 'DAILY_LIMIT_EXCEEDED');
     const recipient = normalizeMsisdn(recipientMsisdn);
     if (!recipient) fail(400, 'VALIDATION_ERROR');
     if (!merchant && detectNetwork(recipient) && detectNetwork(recipient) !== to) fail(400, 'NETWORK_MISMATCH');
     void s;
-    const fee = merchant ? 0 : computeFee(amount);
+    const fee = computeFee(amount);
     const q: Quote = {
       quoteId: uuid(),
       amount,
@@ -941,6 +942,29 @@ export function createMockApi(): ApiClient {
 
     async features() {
       return { internalBalance: true };
+    },
+
+    async platformStatus() {
+      const on = { enabled: true, message: null };
+      return {
+        maintenance: { enabled: false, message: null },
+        networks: { TMONEY: on, FLOOZ: on },
+        services: { bridge: on, recharge: on, internal: on, withdrawal: on, merchantQr: on, wallet: on },
+        internalBalanceEnabled: true,
+      };
+    },
+
+    async pricing() {
+      const rate = (op: keyof typeof WALLET_FEES) => ({ bps: WALLET_FEES[op].bps, fixedFee: WALLET_FEES[op].fixed, minFee: WALLET_FEES[op].minFee });
+      return {
+        currency: 'XOF' as const,
+        fees: { bridge: { bps: 700, fixedFee: 50, minFee: 0 }, merchantQr: { bps: 700, fixedFee: 50, minFee: 0 }, recharge: rate('recharge'), internal: rate('internal'), withdrawal: rate('withdrawal') },
+        limits: { minAmount: 200, maxPerTransaction: 500_000, maxPerDay: 2_000_000, rechargeMin: WALLET_FEES.recharge.minAmount, internalMin: WALLET_FEES.internal.minAmount, withdrawalMin: WALLET_FEES.withdrawal.minAmount },
+      };
+    },
+
+    async activeAnnouncements() {
+      return { items: [] };
     },
 
     async wallet() {

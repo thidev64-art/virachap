@@ -16,6 +16,7 @@ import {
   LIMITS,
   RECHARGE_FEE_SCHEDULE,
   WITHDRAWAL_FEE_SCHEDULE,
+  MERCHANT_FEE_SCHEDULE,
   computeFee,
   estimateProviderFee,
 } from '../../config/fees.js';
@@ -38,6 +39,10 @@ export const controlsSchema = z.object({
   recharge: switchSchema,
   internal: switchSchema,
   withdrawal: switchSchema,
+  /** Contrôle maître du portefeuille interne (solde ViraChap). Valeur de départ : ENABLE_INTERNAL_BALANCE. */
+  wallet: switchSchema,
+  /** Paiement marchand par QR code. */
+  merchantQr: switchSchema,
 });
 export type Controls = z.infer<typeof controlsSchema>;
 
@@ -50,6 +55,8 @@ export const DEFAULT_CONTROLS: Controls = {
   recharge: on(),
   internal: on(),
   withdrawal: on(),
+  wallet: { enabled: false, message: '' },
+  merchantQr: on(),
 };
 
 // ---------- Tarifs et plafonds ----------
@@ -63,7 +70,7 @@ export const feeSchema = z.object({
 });
 export type FeeSetting = z.infer<typeof feeSchema>;
 
-export const feesSchema = z.object({ bridge: feeSchema, recharge: feeSchema, internal: feeSchema, withdrawal: feeSchema });
+export const feesSchema = z.object({ bridge: feeSchema, recharge: feeSchema, internal: feeSchema, withdrawal: feeSchema, merchantQr: feeSchema });
 export type Fees = z.infer<typeof feesSchema>;
 
 export const limitsShape = {
@@ -91,6 +98,7 @@ export const DEFAULT_FEES: Fees = {
   recharge: fromSchedule(RECHARGE_FEE_SCHEDULE),
   internal: fromSchedule(INTERNAL_FEE_SCHEDULE),
   withdrawal: fromSchedule(WITHDRAWAL_FEE_SCHEDULE),
+  merchantQr: fromSchedule(MERCHANT_FEE_SCHEDULE),
 };
 export const DEFAULT_LIMITS: Limits = {
   minAmount: LIMITS.minAmount,
@@ -104,12 +112,15 @@ export const DEFAULT_LIMITS: Limits = {
 
 export interface PlatformSettings {
   controls: Controls;
+  /** L'interrupteur du portefeuille a-t-il déjà été réglé depuis /admin ? (sinon : valeur de ENABLE_INTERNAL_BALANCE) */
+  walletSwitchSet: boolean;
   fees: Fees;
   limits: Limits;
   updatedAt: Record<SettingKey, string | null>;
 }
 export const DEFAULT_SETTINGS: PlatformSettings = {
   controls: DEFAULT_CONTROLS,
+  walletSwitchSet: false,
   fees: DEFAULT_FEES,
   limits: DEFAULT_LIMITS,
   updatedAt: { controls: null, fees: null, limits: null },
@@ -146,11 +157,15 @@ function readStored<T>(schema: z.ZodType<T>, defaults: T, stored: unknown): T {
 export class SettingsStore {
   private cache: { at: number; value: PlatformSettings } | null = null;
 
-  constructor(private readonly db: Executor) {}
+  constructor(
+    private readonly db: Executor,
+    /** Valeur de départ de l'interrupteur du portefeuille (ENABLE_INTERNAL_BALANCE). */
+    private readonly walletDefault = false,
+  ) {}
 
   async get(): Promise<PlatformSettings> {
     if (this.cache && Date.now() - this.cache.at < CACHE_TTL_MS) return this.cache.value;
-    const value = await loadSettings(this.db);
+    const value = await loadSettings(this.db, this.walletDefault);
     this.cache = { at: Date.now(), value };
     return value;
   }
@@ -160,11 +175,14 @@ export class SettingsStore {
   }
 }
 
-export async function loadSettings(db: Executor): Promise<PlatformSettings> {
+export async function loadSettings(db: Executor, walletDefault = false): Promise<PlatformSettings> {
   const rows = await db.select().from(platformSettings).where(inArray(platformSettings.key, [...KEYS]));
   const by = new Map(rows.map((r) => [r.key, r]));
+  const storedControls = by.get('controls')?.value as Record<string, unknown> | undefined;
+  const controlDefaults: Controls = { ...DEFAULT_CONTROLS, wallet: { enabled: walletDefault, message: '' } };
   return {
-    controls: readStored(controlsSchema, DEFAULT_CONTROLS, by.get('controls')?.value),
+    controls: readStored(controlsSchema, controlDefaults, storedControls),
+    walletSwitchSet: !!storedControls && typeof storedControls === 'object' && 'wallet' in storedControls,
     fees: readStored(feesSchema, DEFAULT_FEES, by.get('fees')?.value),
     limits: readStored(limitsSchema, DEFAULT_LIMITS, by.get('limits')?.value),
     updatedAt: {
@@ -201,6 +219,8 @@ export type FeeOp = keyof Fees;
 export function providerCostOf(op: FeeOp, amount: number, fee: number): number {
   switch (op) {
     case 'bridge':
+    case 'merchantQr':
+      // Le paiement QR suit le même chemin que le pont : encaissement du payeur, versement au marchand.
       return estimateProviderFee('COLLECT', amount + fee) + estimateProviderFee('PAYOUT', amount);
     case 'recharge':
       return estimateProviderFee('COLLECT', amount + fee);
@@ -213,7 +233,7 @@ export function providerCostOf(op: FeeOp, amount: number, fee: number): number {
 
 /** Montants témoins : du minimum au maximum par transaction. */
 export function sampleAmounts(limits: Limits, op: FeeOp): number[] {
-  const min = op === 'bridge' ? limits.minAmount : op === 'recharge' ? limits.rechargeMin : op === 'internal' ? limits.internalMin : limits.withdrawalMin;
+  const min = op === 'bridge' || op === 'merchantQr' ? limits.minAmount : op === 'recharge' ? limits.rechargeMin : op === 'internal' ? limits.internalMin : limits.withdrawalMin;
   return [...new Set([min, 1_000, 5_000, 10_000, 50_000, 100_000, limits.maxPerTransaction].filter((a) => a >= min && a <= limits.maxPerTransaction))];
 }
 
@@ -225,7 +245,7 @@ export interface BelowCost {
 }
 
 /** Opérations où les frais (après réduction éventuelle de `discountPercent` %) ne couvrent pas MoneyFusion. */
-export function belowCost(fees: Fees, limits: Limits, ops: FeeOp[] = ['bridge', 'recharge', 'withdrawal', 'internal'], discountPercent = 0): BelowCost[] {
+export function belowCost(fees: Fees, limits: Limits, ops: FeeOp[] = ['bridge', 'recharge', 'withdrawal', 'internal', 'merchantQr'], discountPercent = 0): BelowCost[] {
   const out: BelowCost[] = [];
   for (const op of ops) {
     for (const amount of sampleAmounts(limits, op)) {
